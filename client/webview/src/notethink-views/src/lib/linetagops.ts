@@ -2,13 +2,6 @@ import type {LineTag, NoteProps} from "../types/NoteProps";
 
 type HashMapOf<S> = { [key: string]: S };
 
-// regex indices support (RegExp 'd' flag); TypeScript doesn't natively type this
-interface RegExpIndicesResult extends RegExpExecArray {
-    indices?: {
-        groups?: { [key: string]: [number, number] };
-    };
-}
-
 /**
  * @param input
  * @return string all the linetags ([...))$ in a single string
@@ -37,8 +30,8 @@ export function parseLineTags(input: string, note_seq: number): HashMapOf<LineTa
     const linetags: HashMapOf<LineTag> = {};
     // use RegExp.exec() to pull out all links with position information (https://regexr.com/)
     const regex = RegExp('\\[(?<text>[^\\]]*)\\]\\((?<href>[^\\)]*)\\)', 'dg');
-    let matches: RegExpIndicesResult | null;
-    while ((matches = regex.exec(input) as RegExpIndicesResult | null) !== null) {
+    let matches: RegExpExecArray | null;
+    while ((matches = regex.exec(input) as RegExpExecArray | null) !== null) {
         if (matches.groups && matches.groups.href) {
             const link_text = matches.groups?.text;
             const link_queryparams = new URLSearchParams(matches.groups?.href);

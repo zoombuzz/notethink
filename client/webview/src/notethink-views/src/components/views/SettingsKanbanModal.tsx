@@ -8,11 +8,13 @@ interface SettingsKanbanModalProps {
     settings: {
         show_linetags_in_headlines?: boolean;
         scroll_note_into_view?: boolean;
+        auto_expand_focused_note?: boolean;
         column_order?: string[];
     };
     onSave: (settings: {
         show_linetags_in_headlines?: boolean;
         scroll_note_into_view?: boolean;
+        auto_expand_focused_note?: boolean;
         column_order?: string[];
     }) => void;
 }
@@ -29,6 +31,7 @@ export default function SettingsKanbanModal(props: SettingsKanbanModalProps) {
     const [ordered_columns, setOrderedColumns] = useState<string[]>([]);
     const [show_linetags, setShowLinetags] = useState<boolean>(false);
     const [scroll_into_view, setScrollIntoView] = useState<boolean>(false);
+    const [auto_expand, setAutoExpand] = useState<boolean>(false);
 
     // sync local state when modal opens
     useEffect(() => {
@@ -37,6 +40,7 @@ export default function SettingsKanbanModal(props: SettingsKanbanModalProps) {
             setOrderedColumns([...initial_order]);
             setShowLinetags(props.settings.show_linetags_in_headlines ?? false);
             setScrollIntoView(props.settings.scroll_note_into_view ?? false);
+            setAutoExpand(props.settings.auto_expand_focused_note ?? false);
         }
     }, [props.opened, props.settings, props.columnOrder]);
 
@@ -82,9 +86,10 @@ export default function SettingsKanbanModal(props: SettingsKanbanModalProps) {
         props.onSave({
             show_linetags_in_headlines: show_linetags,
             scroll_note_into_view: scroll_into_view,
+            auto_expand_focused_note: auto_expand,
             column_order: custom_order,
         });
-    }, [ordered_columns, props.columnOrder, show_linetags, scroll_into_view, props.onSave]);
+    }, [ordered_columns, props.columnOrder, show_linetags, scroll_into_view, auto_expand, props.onSave]);
 
     const handleCancel = useCallback(() => {
         props.onClose();
@@ -142,6 +147,17 @@ export default function SettingsKanbanModal(props: SettingsKanbanModalProps) {
                         onChange={(e) => setScrollIntoView(e.target.checked)}
                     />
                     {' '}Scroll note into view
+                </label>
+            </p>
+
+            <p>
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={auto_expand}
+                        onChange={(e) => setAutoExpand(e.target.checked)}
+                    />
+                    {' '}Auto-expand focused note
                 </label>
             </p>
 

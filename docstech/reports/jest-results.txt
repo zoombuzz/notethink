@@ -1,49 +1,56 @@
 # Jest Test Results
-# Version: 0.1.59
-# Date: 2026-05-14T15:14:35+01:00
+# Version: 0.1.61
+# Date: 2026-05-15T17:39:47+01:00
 # Command: pnpm -C /mnt/secure/home/dev/git/github.com/active_development/notethink run test-jest
 # ---
 
-> notethink@0.1.59 test-jest /mnt/secure/home/dev/git/github.com/active_development/notethink
+> notethink@0.1.61 test-jest /mnt/secure/home/dev/git/github.com/active_development/notethink
 > bash scripts/test-jest.sh
 
 
 > notethink-client-extension@0.1.0 test /mnt/secure/home/dev/git/github.com/active_development/notethink/client/extension
 > jest --config jest.config.cjs --forceExit
 
-Test Suites: 5 passed, 5 total
-Tests:       116 passed, 116 total
+
+Test Suites: 6 passed, 6 total
+Tests:       136 passed, 136 total
 Snapshots:   0 total
-Time:        2.009 s
+Time:        2.034 s
 Ran all test suites.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?
 
 
 > notethink-client-display@0.1.0 test /mnt/secure/home/dev/git/github.com/active_development/notethink/client/webview
 > jest --config jest.config.cjs --forceExit
 
+
 Test Suites: 3 passed, 3 total
 Tests:       30 passed, 30 total
 Snapshots:   0 total
-Time:        0.555 s, estimated 1 s
+Time:        0.558 s, estimated 1 s
 Ran all test suites.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?
 
 
 > @zoombuzz/notethink-views@0.1.0 test /mnt/secure/home/dev/git/github.com/active_development/notethink/client/webview/src/notethink-views
 > jest --config jest.config.cjs --forceExit
 
+A worker process has failed to exit gracefully and has been force exited. This is likely caused by tests leaking due to improper teardown. Try running with --detectOpenHandles to find leaks. Active timers can also cause this, ensure that .unref() was called on them.
+
 Test Suites: 26 passed, 26 total
 Tests:       381 passed, 381 total
 Snapshots:   0 total
-Time:        3.068 s
+Time:        2.95 s
 Ran all test suites.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?
 
 
 ┌──────────────────┬───────┬────────┬────────┬─────────┐
 │ Suite            │ Files │ Passed │ Failed │ Time    │
 ├──────────────────┼───────┼────────┼────────┼─────────┤
-│ extension        │     5 │    116 │      0 │ 2.009 s │
-│ webview          │     3 │     30 │      0 │ 0.555 s │
-│ notethink-views  │    26 │    381 │      0 │ 3.068 s │
+│ extension        │     6 │    136 │      0 │ 2.034 s │
+│ webview          │     3 │     30 │      0 │ 0.558 s │
+│ notethink-views  │    26 │    381 │      0 │  2.95 s │
 ├──────────────────┼───────┼────────┼────────┼─────────┤
-│ TOTAL            │    34 │    527 │      0 │         │
+│ TOTAL            │    35 │    547 │      0 │         │
 └──────────────────┴───────┴────────┴────────┴─────────┘

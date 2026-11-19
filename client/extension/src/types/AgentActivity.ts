@@ -397,19 +397,29 @@ export interface ActivityCoordinator {
     board_stories: ActivityCoordinatorStory[];
 }
 
+// what a story of a board is to the build line, in the order the first match wins
+export const BOARD_STORY_STATES = ['built', 'parked', 'flight', 'sent', 'unsent'] as const;
+export type BoardStoryState = typeof BOARD_STORY_STATES[number];
+
 /**
  * ActivityBoardLines is where the build and ship lines fall on one board file, computed from the board
  * itself so no coordinator or registry is needed.
  * - doc_path: workspace-relative posix path of the `todo.md`, which a view matches a story's document path against
  * - story_ids: the board's story ids, top to bottom, bounded so a very long board cannot bloat every post
- * - build_after: how many stories sit at or above the last story a coordinator would build if left to run, 0 when there is none
+ * - story_titles: each story's title, aligned with story_ids, which a confirmation names a parked story by
+ * - story_states: each story's state, aligned with story_ids. `built` has passed the release gate (it sits at `code-review` or `testing`, or a ready marker names it), `parked` waits on the operator or a convoy, `flight` is in a coordinator's ledger, `sent` has been handed over, `unsent` has not
+ * - build_after: how many stories sit at or above the build line, never fewer than ship_after: the last story a coordinator would build if left to run, or the ship line when none is left
  * - ship_after: how many stories sit at or above the last story that has passed the release gate, 0 when there is none
+ * - floor_after: the fewest stories that may sit above the build line when it is moved: the ship line, or below the lowest story in flight
  */
 export interface ActivityBoardLines {
     doc_path: string;
     story_ids: string[];
+    story_titles: string[];
+    story_states: BoardStoryState[];
     build_after: number;
     ship_after: number;
+    floor_after: number;
 }
 
 // why a session's own files could not be read; a caller asserts and branches on the code and logs the reason

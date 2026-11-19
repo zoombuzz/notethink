@@ -244,5 +244,14 @@
   "The vendor change could not be sent.": "Der Anbieterwechsel konnte nicht gesendet werden.",
   "Build line: the coordinator will build the stories above this line if left to run": "Build-Linie: Der Koordinator baut die Stories oberhalb dieser Linie, wenn man ihn weiterlaufen lässt",
   "Build line: the coordinator has no work set on this board": "Build-Linie: Der Koordinator hat auf diesem Board keine Arbeit angesetzt",
-  "Ship line: the stories above this line have passed the release gate": "Auslieferungslinie: Die Stories oberhalb dieser Linie haben das Release-Gate bestanden"
+  "Ship line: the stories above this line have passed the release gate": "Auslieferungslinie: Die Stories oberhalb dieser Linie haben das Release-Gate bestanden",
+  "Move the build line": "Build-Linie verschieben",
+  "No story will be built.": "Es wird keine Story gebaut.",
+  "1 story will be built.": "1 Story wird gebaut.",
+  "{0} stories will be built.": "{0} Stories werden gebaut.",
+  "Not built, because it is waiting on you or another agent: {0}.": "Nicht gebaut, weil sie auf Sie oder einen anderen Agenten wartet: {0}.",
+  "Moved, but the board has other unsaved edits, so it is not saved yet.": "Verschoben, aber das Board enthält weitere ungespeicherte Änderungen und wurde daher noch nicht gespeichert.",
+  "The build line cannot go above the ship line or a story in flight.": "Die Build-Linie kann nicht über die Auslieferungslinie oder eine laufende Story hinaus nach oben verschoben werden.",
+  "This board is no longer listed.": "Dieses Board ist nicht mehr aufgeführt.",
+  "The build line could not be moved.": "Die Build-Linie konnte nicht verschoben werden."
 }

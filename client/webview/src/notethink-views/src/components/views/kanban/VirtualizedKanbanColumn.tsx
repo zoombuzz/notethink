@@ -11,7 +11,7 @@ import type { NoteProps, NoteDisplayOptions, NoteHandlers } from "../../../types
 import KanbanColumn from "./KanbanColumn";
 import { renderBoardCard } from "./renderKanbanCard";
 import BoardLines from "../BoardLines";
-import type { BoardLineSlots } from "../../../lib/boardlineops";
+import type { BoardLineSlots, BuildLineDrag } from "../../../lib/boardlineops";
 import { useCardHeightCache } from "./useCardHeightCache";
 import { useGroupScrollOffset } from "./useGroupScrollOffset";
 import { registerVirtualGroup, unregisterVirtualGroup } from "../../../lib/virtualScrollRegistry";
@@ -32,6 +32,7 @@ export interface VirtualizedKanbanColumnProps {
     card_widths: Record<string, number>;
     list_height: number;
     line_slots?: BoardLineSlots;
+    line_drag?: BuildLineDrag;
 }
 
 /** What every row reads via `itemData`; the row component stays module-scope so re-renders don't remount it. */
@@ -46,6 +47,7 @@ interface RowData {
     reportMeasuredHeight: (stable_id: string, height: number, on_changed: () => void) => void;
     onRowResize: (index: number) => void;
     line_slots: BoardLineSlots | undefined;
+    line_drag: BuildLineDrag | undefined;
 }
 
 interface RowRenderProps {
@@ -84,8 +86,8 @@ function KanbanVirtualRow({ index, style, data }: RowRenderProps): ReactElement 
     const lines_after = data.line_slots?.[index + 1];
     return (
         <div style={style} className={view_specific_styles.virtualRow}>
-            {lines_before && <BoardLines kinds={lines_before} edge="before" />}
-            <div ref={card_ref}>
+            {lines_before && <BoardLines kinds={lines_before} edge="before" drag={data.line_drag} />}
+            <div ref={card_ref} data-board-row={index}>
                 {renderBoardCard({
                     note,
                     index,
@@ -97,7 +99,7 @@ function KanbanVirtualRow({ index, style, data }: RowRenderProps): ReactElement 
                     card_widths: data.card_widths,
                 })}
             </div>
-            {lines_after && <BoardLines kinds={lines_after} edge="after" />}
+            {lines_after && <BoardLines kinds={lines_after} edge="after" drag={data.line_drag} />}
         </div>
     );
 }
@@ -115,7 +117,7 @@ const MemoizedKanbanVirtualRow = React.memo(KanbanVirtualRow);
  */
 // eslint-disable-next-line max-lines-per-function -- tracked: function-decomposition-wave2
 export default function VirtualizedKanbanColumn(props: VirtualizedKanbanColumnProps): ReactElement {
-    const { view_id, column, display_options, view, handlers, dragDisabled, card_height, card_widths, list_height, line_slots } = props;
+    const { view_id, column, display_options, view, handlers, dragDisabled, card_height, card_widths, list_height, line_slots, line_drag } = props;
     const notes = column.child_notes ?? [];
     // stable_id (falling back to seq) - the same key the scroll-to-focus registry uses to find a card
     const stable_ids = useMemo(() => notes.map(n => kanbanDraggableId(n)), [notes]);
@@ -128,8 +130,8 @@ export default function VirtualizedKanbanColumn(props: VirtualizedKanbanColumnPr
     const item_size = useCallback((index: number) => getRowSize(stable_ids, index), [getRowSize, stable_ids]);
     const item_key = useCallback((index: number) => stable_ids[index] ?? `placeholder-${index}`, [stable_ids]);
     const item_data: RowData = useMemo(() => ({
-        notes, display_options, view, handlers, dragDisabled, card_height, card_widths, reportMeasuredHeight, onRowResize, line_slots,
-    }), [notes, display_options, view, handlers, dragDisabled, card_height, card_widths, reportMeasuredHeight, onRowResize, line_slots]);
+        notes, display_options, view, handlers, dragDisabled, card_height, card_widths, reportMeasuredHeight, onRowResize, line_slots, line_drag,
+    }), [notes, display_options, view, handlers, dragDisabled, card_height, card_widths, reportMeasuredHeight, onRowResize, line_slots, line_drag]);
     // measurement_tick forces recompute on a real height landing; its value itself is unused
     const content_height = useMemo(() => {
         const row_sizes = Array.from({ length: stable_ids.length }, (_, index) => item_size(index));

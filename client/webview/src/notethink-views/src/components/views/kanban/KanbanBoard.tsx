@@ -74,7 +74,7 @@ export default function KanbanBoard(boardProps: KanbanBoardProps): ReactElement 
     const { list_height, available: available_list_height } = useGroupListHeight(board_ref);
     // the build and ship lines each group draws between its own cards, over memoised group lists
     const group_notes = useMemo(() => visible_columns.map(column => column.child_notes ?? []), [visible_columns]);
-    const board_lines = useGroupBoardLines(group_notes, display_options.activity_doc_path as string | undefined);
+    const board_lines = useGroupBoardLines(group_notes, display_options.activity_doc_path as string | undefined, view.handlers?.postMessage);
     debug('rendering %d groups as %s', visible_columns.length, orientation ?? 'columns');
     return (
         <div
@@ -112,6 +112,7 @@ export default function KanbanBoard(boardProps: KanbanBoardProps): ReactElement 
                             card_widths={board.cardWidths}
                             list_height={list_height}
                             line_slots={board_lines.slots[i]}
+                            line_drag={board_lines.drags[i]}
                         />
                     ) : (
                         <Droppable droppableId={`${column.seq}`}>
@@ -138,7 +139,7 @@ export default function KanbanBoard(boardProps: KanbanBoardProps): ReactElement 
                                         dragDisabled,
                                         card_height: board.cardHeight,
                                         card_widths: board.cardWidths,
-                                    })), board_lines.slots[i], true)}
+                                    })), board_lines.slots[i], true, board_lines.drags[i])}
                                     {provided_drop.placeholder}
                                 </KanbanColumn>
                             )}

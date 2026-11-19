@@ -244,5 +244,14 @@
   "The vendor change could not be sent.": "The vendor change could not be sent.",
   "Build line: the coordinator will build the stories above this line if left to run": "Build line: the coordinator will build the stories above this line if left to run",
   "Build line: the coordinator has no work set on this board": "Build line: the coordinator has no work set on this board",
-  "Ship line: the stories above this line have passed the release gate": "Ship line: the stories above this line have passed the release gate"
+  "Ship line: the stories above this line have passed the release gate": "Ship line: the stories above this line have passed the release gate",
+  "Move the build line": "Move the build line",
+  "No story will be built.": "No story will be built.",
+  "1 story will be built.": "1 story will be built.",
+  "{0} stories will be built.": "{0} stories will be built.",
+  "Not built, because it is waiting on you or another agent: {0}.": "Not built, because it is waiting on you or another agent: {0}.",
+  "Moved, but the board has other unsaved edits, so it is not saved yet.": "Moved, but the board has other unsaved edits, so it is not saved yet.",
+  "The build line cannot go above the ship line or a story in flight.": "The build line cannot go above the ship line or a story in flight.",
+  "This board is no longer listed.": "This board is no longer listed.",
+  "The build line could not be moved.": "The build line could not be moved."
 }

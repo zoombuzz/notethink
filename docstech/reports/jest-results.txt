@@ -1,43 +1,43 @@
 # Jest Test Results
-# Version: 0.4.56
-# Date: 2026-11-18T19:57:11Z
+# Version: 0.4.57
+# Date: 2026-11-19T12:50:00Z
 # Command: pnpm run test-jest
-# Exit status: 0
-# Tree: HEAD 288c743 plus the working tree
+# Exit status: 0 (reused green run at 2026-11-19T12:43:45Z)
+# Tree: HEAD 5230e0b plus working tree
 # ---
 $ jest --config jest.config.cjs
-audioops median enqueue-to-arrival ms: 0.66
+audioops median enqueue-to-arrival ms: 0.64
 
-[1mTest Suites: [22m[1m[32m52 passed[39m[22m, 52 total
-[1mTests:       [22m[1m[32m1344 passed[39m[22m, 1344 total
+[1mTest Suites: [22m[1m[32m53 passed[39m[22m, 53 total
+[1mTests:       [22m[1m[32m1368 passed[39m[22m, 1368 total
 [1mSnapshots:   [22m0 total
-[1mTime:[22m        3.535 s
+[1mTime:[22m        3.569 s, estimated 4 s
 [2mRan all test suites[22m[2m.[22m
 
 $ jest --config jest.config.cjs
-audio main-thread cost per chunk over 2000 after 100 warm-up: mean 0.0439 ms, p99 0.1132 ms, max 11.1431 ms
+audio main-thread cost per chunk over 2000 after 100 warm-up: mean 0.0223 ms, p99 0.0857 ms, max 4.7164 ms
 
 [1mTest Suites: [22m[1m[32m20 passed[39m[22m, 20 total
 [1mTests:       [22m[1m[32m268 passed[39m[22m, 268 total
 [1mSnapshots:   [22m0 total
-[1mTime:[22m        10.018 s
+[1mTime:[22m        9.766 s, estimated 10 s
 [2mRan all test suites[22m[2m.[22m
 
 $ jest --config jest.config.cjs
 
-[1mTest Suites: [22m[1m[32m112 passed[39m[22m, 112 total
-[1mTests:       [22m[1m[32m2505 passed[39m[22m, 2505 total
+[1mTest Suites: [22m[1m[32m113 passed[39m[22m, 113 total
+[1mTests:       [22m[1m[32m2538 passed[39m[22m, 2538 total
 [1mSnapshots:   [22m0 total
-[1mTime:[22m        3.361 s
+[1mTime:[22m        3.259 s
 [2mRan all test suites[22m[2m.[22m
 
 
 [1m┌──────────────────┬───────┬────────┬────────┬─────────┐[0m
 [1m│ Suite            │ Files │ Passed │ Failed │ Time    │[0m
 [1m├──────────────────┼───────┼────────┼────────┼─────────┤[0m
-│ extension        │    52 │ [32m  1344[0m │ [2m     0[0m │ 3.535 s │
-│ webview          │    20 │ [32m   268[0m │ [2m     0[0m │ 10.018 s │
-│ notethink-views  │   112 │ [32m  2505[0m │ [2m     0[0m │ 3.361 s │
+│ extension        │    53 │ [32m  1368[0m │ [2m     0[0m │ 3.569 s │
+│ webview          │    20 │ [32m   268[0m │ [2m     0[0m │ 9.766 s │
+│ notethink-views  │   113 │ [32m  2538[0m │ [2m     0[0m │ 3.259 s │
 [1m├──────────────────┼───────┼────────┼────────┼─────────┤[0m
-[1m│ TOTAL            │   184 │[0m [32m  4117[0m [1m│[0m [2m     0[0m [1m│         │[0m
+[1m│ TOTAL            │   186 │[0m [32m  4174[0m [1m│[0m [2m     0[0m [1m│         │[0m
 [1m└──────────────────┴───────┴────────┴────────┴─────────┘[0m

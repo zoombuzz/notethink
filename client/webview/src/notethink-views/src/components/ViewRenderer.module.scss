@@ -1681,6 +1681,7 @@ body.disableAddressBarHidingOnScroll {
           // stretch, so every card in the row is drawn the same height even where its own text runs short
           align-items: stretch;
           gap: 8px;
+          --nt-group-gap: 8px;
           padding-top: 0;
 
           > * {
@@ -1863,6 +1864,8 @@ body.disableAddressBarHidingOnScroll {
         display: flex;
         flex-direction: column;
         gap: 20px;
+        // the gap the board lines take back with a negative margin, so a line in it moves no card
+        --nt-group-gap: 20px;
         // room for focus/selection outline on the first card, and for the board lines at the top of the group
         padding-top: 12px;
       }

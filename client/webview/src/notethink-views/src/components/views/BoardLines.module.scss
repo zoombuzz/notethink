@@ -1,7 +1,8 @@
 /*
  * The build and ship lines. Both are drawn in the highlight colour the focus ring uses: the build line
  * solid, the ship line dashed. A line has no height of its own beyond its stroke, and a pseudo-element
- * widens the hover target so the tooltip is reachable.
+ * widens the hover target so the tooltip is reachable. A line never takes room: it overlays the gap it
+ * sits in, so no card moves. The build line can be moved, and shows a dotted ghost where it would go.
  */
 
 .boardLines {
@@ -33,7 +34,8 @@
 // a windowed group places its rows by solved offsets, so its lines overlay the row edge and take no room, and the lines at the top of a group overlay the 12px gap above its first card
 .edgeBefore,
 .edgeAfter,
-.edgeTop {
+.edgeTop,
+.edgeGap {
   position: absolute;
   left: 0;
   right: 0;
@@ -66,6 +68,62 @@
   bottom: 9px;
 }
 
+/*
+ * Any other gap holds a zero-size anchor. The group lays its items out with a gap (`--nt-group-gap`, none
+ * in a document), and an extra child would add a second one, so the anchor's negative margin takes it back
+ * and the items sit exactly where they did without it. The lines are centred in the gap it leaves.
+ */
+.gapAnchor {
+  position: relative;
+  height: 0;
+  width: 100%;
+  flex: 0 0 0;
+  margin-top: calc(-1 * var(--nt-group-gap, 0px));
+}
+
+.edgeGap {
+  top: calc(var(--nt-group-gap, 0px) / 2);
+  transform: translateY(-50%);
+}
+
+.draggable {
+  cursor: grab;
+  touch-action: none;
+
+  &[data-dragging='true'] {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 2px;
+  }
+}
+
+// where a move would put the build line, dotted, over whatever lies between
+.ghost {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -2px;
+  border-top: 2px dotted var(--vscode-focusBorder);
+  pointer-events: none;
+}
+
+// why a move did not go through, beside the line so it needs no room of its own
+.notice {
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  z-index: 2;
+  padding: 2px 6px;
+  font-size: 0.85em;
+  color: var(--vscode-editorWarning-foreground, var(--vscode-foreground));
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-focusBorder));
+  border-radius: 3px;
+}
+
 // a stacked group lays its cards along a row, so a line standing between two of them is vertical
 :global([data-orientation='rows']) .boardLines {
   // beats the board's own sizing of every direct child of a row of cards, which is deeper than a single class
@@ -74,6 +132,25 @@
   align-self: stretch;
   width: auto;
   margin: 0 2px;
+}
+
+:global([data-orientation='rows']) .gapAnchor {
+  // beats the board's own sizing of every direct child of a row of cards
+  flex: 0 0 0 !important;
+  align-self: stretch;
+  width: 0;
+  height: auto;
+  margin: 0 0 0 calc(-1 * var(--nt-group-gap, 0px));
+}
+
+:global([data-orientation='rows']) .boardLines.edgeGap {
+  top: 0;
+  bottom: 0;
+  left: calc(var(--nt-group-gap, 0px) / 2);
+  right: auto;
+  width: auto;
+  margin: 0;
+  transform: translateX(-50%);
 }
 
 :global([data-orientation='rows']) .boardLines.edgeTop {
@@ -99,4 +176,13 @@
   &.ship {
     border-left-style: dashed;
   }
+}
+
+:global([data-orientation='rows']) .ghost {
+  top: 0;
+  bottom: 0;
+  left: -2px;
+  right: auto;
+  border-top: 0;
+  border-left: 2px dotted var(--vscode-focusBorder);
 }

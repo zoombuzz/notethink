@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import BoardLines, { BoardLineDemand, BoardLinedBodyItems, boardLineLabel, withBoardLines } from './BoardLines';
 import { resetActivitySnapshot, setActivitySnapshot } from '../../lib/activityhooks';
 import type { ActivitySnapshot } from '../../lib/agentactivityops';
@@ -13,9 +13,14 @@ jest.mock('../notes/GenericNote', () => ({
 
 const BOARD_PATH = 'demo/docstech/users/dev/todo.md';
 
-function board(build_after: number, ship_after: number): ActivityBoardLines {
-    return { doc_path: BOARD_PATH, story_ids: ['a', 'b', 'c'], build_after, ship_after };
+function board(build_after: number, ship_after: number, states: ActivityBoardLines['story_states'] = ['unsent', 'unsent', 'unsent'], floor_after = ship_after): ActivityBoardLines {
+    return { doc_path: BOARD_PATH, story_ids: ['a', 'b', 'c'], story_titles: ['Alpha', 'Beta', 'Gamma'], story_states: states, build_after, ship_after, floor_after };
 }
+
+beforeAll(() => {
+    HTMLDialogElement.prototype.showModal = jest.fn(function (this: HTMLDialogElement) { this.setAttribute('open', ''); });
+    HTMLDialogElement.prototype.close = jest.fn(function (this: HTMLDialogElement) { this.removeAttribute('open'); });
+});
 
 function seed(board_lines: ActivityBoardLines[]): void {
     const snapshot: ActivitySnapshot = { analyser: { state: 'live', refusals: [] }, sessions: [], trees: [], progress: [], coordinators: [], board_lines };
@@ -30,7 +35,7 @@ afterEach(() => { resetActivitySnapshot(); });
 
 describe('BoardLines', () => {
     it('draws a solid build line and a dashed ship line, each with its own accessible name and tooltip', () => {
-        render(<BoardLines kinds={['build', 'ship']} />);
+        render(<BoardLines kinds={['ship', 'build']} />);
         const build = screen.getByTestId('board-line-build');
         const ship = screen.getByTestId('board-line-ship');
         expect(build).toHaveAttribute('role', 'separator');
@@ -42,9 +47,10 @@ describe('BoardLines', () => {
         expect(boardLineLabel('build')).not.toBe(boardLineLabel('ship'));
     });
 
-    it('stacks both lines in one wrapper, build first', () => {
-        render(<BoardLines kinds={['build', 'ship']} />);
-        expect(screen.getByTestId('board-lines')).toHaveAttribute('data-board-lines', 'build ship');
+    it('stacks both lines in one wrapper, in the order given', () => {
+        render(<BoardLines kinds={['ship', 'build']} />);
+        expect(screen.getByTestId('board-lines')).toHaveAttribute('data-board-lines', 'ship build');
+        expect([...screen.getByTestId('board-lines').children].map(el => el.getAttribute('data-board-line'))).toEqual(['ship', 'build']);
     });
 
     it('draws the idle line solid with its own accessible name, tooltip and test id', () => {
@@ -74,7 +80,7 @@ describe('withBoardLines', () => {
 
     it('lays each slot before its item and the last after the final item', () => {
         const { container } = render(<>{withBoardLines(items, [['build'], [], ['ship']], true)}</>);
-        expect([...container.children].map(el => el.getAttribute('data-board-lines') ?? el.getAttribute('data-testid'))).toEqual(['build', 'a', 'b', 'ship']);
+        expect([...container.children].map(el => el.querySelector('[data-board-lines]')?.getAttribute('data-board-lines') ?? el.getAttribute('data-board-lines') ?? el.getAttribute('data-testid'))).toEqual(['build', 'a', 'b', 'ship']);
     });
 
     it('overlays the lines before the first item in a positioned parent, taking no room of their own', () => {
@@ -92,10 +98,19 @@ describe('withBoardLines', () => {
         expect(anchor.nextElementSibling!.getAttribute('data-testid')).toBe('a');
     });
 
-    it('lays a line between two items directly, with no overlay', () => {
+    it('lays a line between two items on a zero-size anchor, overlaying the gap so no item moves', () => {
         const { container } = render(<>{withBoardLines(items, [[], ['build'], []])}</>);
         const lines = container.querySelector('[data-board-lines="build"]')!;
-        expect(lines.className).not.toContain('edge');
+        expect(lines.className).toContain('edgeGap');
+        expect(lines.parentElement!.className).toContain('gapAnchor');
+        expect([...container.children].map(el => el.className.includes('gapAnchor') ? 'anchor' : el.getAttribute('data-testid'))).toEqual(['a', 'anchor', 'b']);
+    });
+
+    it('overlays the last gap the same way, after the final item', () => {
+        const { container } = render(<>{withBoardLines(items, [[], [], ['ship', 'idle']])}</>);
+        const last = container.lastElementChild!;
+        expect(last.className).toContain('gapAnchor');
+        expect(last.querySelector('[data-board-lines="ship idle"]')!.className).toContain('edgeGap');
     });
 
     it('returns the items as they were when no line applies', () => {
@@ -112,8 +127,8 @@ describe('BoardLinedBodyItems', () => {
     it('draws both lines among a board\'s stories once the snapshot lands', () => {
         const { container } = render(<BoardLinedBodyItems note={body()} />);
         expect(screen.queryByTestId('board-lines')).toBeNull();
-        seed([board(1, 2)]);
-        expect([...container.children].map(el => el.getAttribute('data-board-lines') ?? el.getAttribute('data-testid'))).toEqual(['note-1', 'build', 'note-2', 'ship', 'note-3']);
+        seed([board(3, 1)]);
+        expect([...container.children].map(el => el.querySelector('[data-board-lines]')?.getAttribute('data-board-lines') ?? el.getAttribute('data-testid'))).toEqual(['note-1', 'ship', 'note-2', 'note-3', 'build']);
     });
 
     it('draws the idle line at the top, on an anchor above the first story, when the board has nothing to build', () => {
@@ -145,5 +160,108 @@ describe('BoardLineDemand', () => {
         expect(post).toHaveBeenCalledWith({ type: 'activityDemand' });
         unmount();
         expect(() => render(<BoardLineDemand post_message={undefined} />)).not.toThrow();
+    });
+});
+
+
+describe('the draggable build line', () => {
+    function mounted(states: ActivityBoardLines['story_states'], build_after: number, ship_after: number, floor_after = ship_after): { post: jest.Mock; container: HTMLElement } {
+        const post = jest.fn();
+        const note = { ...story(0, 'Board'), children_body: [story(1, 'A'), story(2, 'B'), story(3, 'C')], handlers: { postMessage: post }, display_options: { view_id: 'v' } } as unknown as NoteProps;
+        const { container } = render(<BoardLinedBodyItems note={note} />);
+        seed([board(build_after, ship_after, states, floor_after)]);
+        return { post, container };
+    }
+
+    it('is a focusable separator carrying the range of positions it may take', () => {
+        mounted(['built', 'unsent', 'unsent'], 2, 1);
+        const line = screen.getByTestId('board-line-build');
+        expect(line).toHaveAttribute('tabindex', '0');
+        expect(line).toHaveAttribute('aria-valuemin', '1');
+        expect(line).toHaveAttribute('aria-valuemax', '3');
+        expect(line).toHaveAttribute('aria-valuenow', '2');
+    });
+
+    it('leaves the ship line fixed', () => {
+        mounted(['built', 'unsent', 'unsent'], 2, 1);
+        expect(screen.getByTestId('board-line-ship')).not.toHaveAttribute('tabindex');
+    });
+
+    it('moves by key to a pending gap, and asks before anything is sent, naming how many stories it will build', () => {
+        const { post } = mounted(['built', 'unsent', 'unsent'], 1, 1);
+        const line = screen.getByTestId('board-line-idle');
+        fireEvent.keyDown(line, { key: 'ArrowDown' });
+        expect(line).toHaveAttribute('aria-valuetext', '1 story will be built.');
+        fireEvent.keyDown(line, { key: 'ArrowDown' });
+        expect(line).toHaveAttribute('aria-valuetext', '2 stories will be built.');
+        expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'boardLineMove' }));
+        fireEvent.keyDown(line, { key: 'Enter' });
+        expect(screen.getByTestId('confirm-modal')).toHaveAttribute('open');
+        expect(screen.getByText('2 stories will be built.')).toBeInTheDocument();
+        expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'boardLineMove' }));
+    });
+
+    it('sends the move to the host only once confirmed, naming the board and the drop', () => {
+        const { post } = mounted(['built', 'unsent', 'unsent'], 1, 1);
+        const line = screen.getByTestId('board-line-idle');
+        fireEvent.keyDown(line, { key: 'ArrowDown' });
+        fireEvent.keyDown(line, { key: 'Enter' });
+        fireEvent.click(screen.getByTestId('confirm-modal-ok'));
+        expect(post).toHaveBeenCalledWith({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 2 });
+        expect(screen.queryByTestId('confirm-modal')).toBeNull();
+    });
+
+    it('sends nothing when the confirmation is cancelled', () => {
+        const { post } = mounted(['built', 'unsent', 'unsent'], 1, 1);
+        const line = screen.getByTestId('board-line-idle');
+        fireEvent.keyDown(line, { key: 'End' });
+        fireEvent.keyDown(line, { key: 'Enter' });
+        fireEvent.click(screen.getByTestId('confirm-modal-cancel'));
+        expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'boardLineMove' }));
+    });
+
+    it('names a parked story the move will not build', () => {
+        mounted(['built', 'parked', 'unsent'], 1, 1);
+        const line = screen.getByTestId('board-line-idle');
+        fireEvent.keyDown(line, { key: 'End' });
+        fireEvent.keyDown(line, { key: 'Enter' });
+        expect(screen.getByText(/1 story will be built\. .*Beta/)).toBeInTheDocument();
+    });
+
+    it('cannot go above the ship line, and Escape drops a pending move', () => {
+        const { post } = mounted(['built', 'unsent', 'unsent'], 2, 1);
+        const line = screen.getByTestId('board-line-build');
+        fireEvent.keyDown(line, { key: 'Home' });
+        fireEvent.keyDown(line, { key: 'ArrowUp' });
+        expect(line).toHaveAttribute('aria-valuetext', 'No story will be built.');
+        fireEvent.keyDown(line, { key: 'Escape' });
+        expect(line).not.toHaveAttribute('aria-valuetext');
+        fireEvent.keyDown(line, { key: 'Enter' });
+        expect(screen.queryByTestId('confirm-modal')).toBeNull();
+        expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'boardLineMove' }));
+    });
+
+    it('does not open a confirmation for a move to where the line already is', () => {
+        mounted(['built', 'unsent', 'unsent'], 2, 1);
+        const line = screen.getByTestId('board-line-build');
+        fireEvent.keyDown(line, { key: 'ArrowUp' });
+        fireEvent.keyDown(line, { key: 'ArrowDown' });
+        fireEvent.keyDown(line, { key: 'Enter' });
+        expect(screen.queryByTestId('confirm-modal')).toBeNull();
+    });
+
+    it('says why the host could not make a move, to the line that asked', () => {
+        const { post } = mounted(['built', 'unsent', 'unsent'], 1, 1);
+        const line = screen.getByTestId('board-line-idle');
+        act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'boardLineResult', doc_path: BOARD_PATH, code: 'above_floor', ok: false } })); });
+        expect(screen.queryByTestId('board-line-notice')).toBeNull();
+        fireEvent.keyDown(line, { key: 'ArrowDown' });
+        fireEvent.keyDown(line, { key: 'Enter' });
+        fireEvent.click(screen.getByTestId('confirm-modal-ok'));
+        expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'boardLineMove' }));
+        act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'boardLineResult', doc_path: BOARD_PATH, code: 'above_floor', ok: false } })); });
+        expect(screen.getByTestId('board-line-notice')).toHaveTextContent('cannot go above');
+        act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'boardLineResult', doc_path: 'other/todo.md', code: 'write_failed', ok: false } })); });
+        expect(screen.getByTestId('board-line-notice')).toHaveTextContent('cannot go above');
     });
 });

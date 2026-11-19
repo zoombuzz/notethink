@@ -398,6 +398,21 @@ export class AgentAnalyser {
         return this.vendor_home ? vscode.Uri.joinPath(this.vendor_home.home, ...THINKERSYNC_HOME_SEGMENTS) : undefined;
     }
 
+    /**
+     * A board's absolute path and the facts its lines are worked out from, read now, for moving its build
+     * line: the same facts a scan uses, so the move and the lines drawn agree. Undefined when the path is
+     * not among the boards this workspace holds.
+     */
+    public async boardContextFor(doc_path: string): Promise<{ abs_path: string; facts: BoardLineFacts } | undefined> {
+        const doc = (await this.readStoryDocuments()).find(candidate => candidate.doc_path === doc_path && candidate.abs_path);
+        if (!doc?.abs_path) { return undefined; }
+        const home = this.vendor_home;
+        const root = doc.abs_path.split('/').slice(0, -4).join('/');
+        const project = progressProjectName(root);
+        const facts = home && project ? await this.readBoardFacts(home, project, root, await this.readRepositories()) : {};
+        return { abs_path: doc.abs_path, facts };
+    }
+
     /** asks for a scan now rather than at the next poll, so a change a panel just made shows promptly; a no-op while the analyser is not running */
     public refresh(): void {
         if (this.running) { this.scheduleScan(0); }

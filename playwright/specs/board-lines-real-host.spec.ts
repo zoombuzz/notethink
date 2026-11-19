@@ -132,6 +132,53 @@ test.describe('Build and ship lines on a real extension host with a board on dis
         await expect.poll(() => sequenceIn(frame)).toEqual(['Review story', 'lines:ship', 'Sent story', 'lines:build', 'Unsent story']);
     });
 
+    test('moving the build line in the document view hands the story over in the saved board, and moving it back takes the tag off again', async ({ page }) => {
+        test.setTimeout(300_000);
+        await openBoardInViewer(page, port, 'docuser');
+        await expect.poll(() => webviewFrame(page, 'board-line-build'), { timeout: 90_000 }).toBeDefined();
+        const original = board('document');
+        const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+        const text_tab = page.getByRole('tab', { name: 'todo.md' });
+        const viewer_tab = page.getByRole('tab', { name: 'NoteThink' });
+        const nonBlank = (text: string): string[] => text.split('\n').map(line => line.trimEnd()).filter(line => line.length > 0);
+        // the board as the text editor holds it: the host's workspace is virtual, so the editor's text and saved state are read
+        const editorLines = async (): Promise<string[]> => {
+            await text_tab.click();
+            await expect(page.locator('.monaco-editor .view-lines').first()).toBeVisible();
+            const lines = nonBlank((await page.locator('.monaco-editor .view-lines').first().innerText()).replace(/\u00a0/g, ' '));
+            const dirty = await text_tab.evaluate(el => el.className.includes('dirty'));
+            await viewer_tab.click();
+            expect(dirty).toBe(false);
+            return lines;
+        };
+        const viewerFrame = async (): Promise<Frame> => {
+            await expect.poll(() => webviewFrame(page, 'board-line-build'), { timeout: 60_000 }).toBeDefined();
+            return (await webviewFrame(page, 'board-line-build')) as Frame;
+        };
+        expect(await editorLines()).toEqual(nonBlank(original));
+        let frame = await viewerFrame();
+        const build = frame.getByTestId('board-line-build');
+        await expect(build).toHaveCount(1);
+        await build.focus();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await expect(frame.getByTestId('confirm-modal')).toContainText('2 stories will be built.');
+        await frame.getByTestId('confirm-modal-ok').click();
+        await expect.poll(() => sequenceIn(frame)).toEqual(['Review story', 'lines:ship', 'Sent story', 'Unsent story', 'lines:build']);
+        // the story is handed over in the saved board, and nothing else in it changed
+        expect(await editorLines()).toEqual(nonBlank(original.replace('### Unsent story [](?id=unsent-story)', `### Unsent story [](?id=unsent-story&sent=go-${today})`)));
+        // moving it back up takes the tag off the story below the drop, and leaves the rest of the file as it was
+        frame = await viewerFrame();
+        const moved = frame.getByTestId('board-line-build');
+        await moved.focus();
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('Enter');
+        await expect(frame.getByTestId('confirm-modal')).toContainText('1 story will be built.');
+        await frame.getByTestId('confirm-modal-ok').click();
+        await expect.poll(() => sequenceIn(frame)).toEqual(['Review story', 'lines:ship', 'Sent story', 'lines:build', 'Unsent story']);
+        expect(await editorLines()).toEqual(nonBlank(original));
+    });
+
     test('the kanban view draws both lines in each column, placed by the order of the board file', async ({ page }) => {
         test.setTimeout(240_000);
         await openBoardInViewer(page, port, 'kanbanuser');
@@ -141,6 +188,6 @@ test.describe('Build and ship lines on a real extension host with a board on dis
         await expect(frame.getByTestId('board-line-build').first()).toHaveCSS('border-top-style', 'solid');
         await expect(frame.getByTestId('board-line-ship').first()).toHaveCSS('border-top-style', 'dashed');
         // each column draws the lines between its own cards: the ship line opens the column whose cards all sit below it
-        await expect.poll(() => sequenceIn(frame)).toEqual(['lines:ship', 'Sent story', 'lines:build', 'Unsent story', 'Review story', 'lines:build+ship']);
+        await expect.poll(() => sequenceIn(frame)).toEqual(['lines:ship', 'Sent story', 'lines:build', 'Unsent story', 'Review story', 'lines:ship+build']);
     });
 });

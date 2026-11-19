@@ -1,4 +1,5 @@
-import type { ActivityBoardLines, ActivityCoordinator, ActivityCoordinatorStory } from '../types/AgentActivity';
+import type { ActivityBoardLines, ActivityCoordinator, ActivityCoordinatorStory, BoardStoryState } from '../types/AgentActivity';
+import type { TextChange } from './editops';
 import type { ResolvedRegistryAgent } from './agentregistryops';
 import type { StoryDocument } from './agentstorybindingops';
 
@@ -57,12 +58,16 @@ const REVIEW_STATUSES = ['code-review', 'testing'];
  * - markers: the machines a `coord=` linetag names as allowed to build the story, none when it carries no tag
  * - open_question: whether the story holds an unanswered `+ open question` line
  * - blocked: whether the story holds a `+ blocked` note
+ * - line_start: the offset of the story's heading line in the board text
+ * - line: the story's heading line as written
  */
 export interface BoardStory extends ActivityCoordinatorStory {
     sent: boolean;
     markers: string[];
     open_question: boolean;
     blocked: boolean;
+    line_start: number;
+    line: string;
 }
 
 /**
@@ -152,7 +157,10 @@ function taskText(line: string): string {
 export function parseBoardStories(text: string): BoardStory[] {
     const stories: BoardStory[] = [];
     let current: BoardStory | undefined;
+    let offset = 0;
     for (const line of text.split('\n')) {
+        const line_start = offset;
+        offset += line.length + 1;
         const heading = STORY_HEADING.exec(line);
         if (heading) {
             const params = linetagParams(line);
@@ -167,6 +175,8 @@ export function parseBoardStories(text: string): BoardStory[] {
                 markers: (params.coord ?? '').split(',').map(host => host.trim()).filter(host => host.length > 0),
                 open_question: false,
                 blocked: false,
+                line_start,
+                line,
             };
             stories.push(current);
         } else if (current) {
@@ -238,19 +248,124 @@ export function isShippable(story: Pick<BoardStory, 'id' | 'status'>, ready_ids:
 }
 
 /**
- * How many stories sit at or above each line, 0 when a line marks none. The build line is the last
- * buildable story, whichever way the board is ordered between them. The ship line is the end of the
+ * How many stories sit at or above each line, 0 when a line marks none. The ship line is the end of the
  * unbroken run of shippable stories from the top of the board, so everything above it has passed the
- * release gate, and it is 0 (no line) when the first story has not.
+ * release gate, and it is 0 (no line) when the first story has not. The build line is the last buildable
+ * story, whichever way the board is ordered between them, and never sits above the ship line: work above
+ * the ship line is already built, so with nothing left to build the build line sits directly under it
+ * (and is 0 when there is no ship line either).
  */
 export function boardLinePositions(stories: ReadonlyArray<BoardStory>, facts: BoardLineFacts = {}): { build_after: number; ship_after: number } {
-    let build_after = 0;
+    let last_buildable = 0;
     stories.forEach((story, index) => {
-        if (isBuildable(story, facts)) { build_after = index + 1; }
+        if (isBuildable(story, facts)) { last_buildable = index + 1; }
     });
     let ship_after = 0;
     while (ship_after < stories.length && isShippable(stories[ship_after], facts.ready_ids ?? [])) { ship_after += 1; }
-    return { build_after, ship_after };
+    return { build_after: Math.max(last_buildable, ship_after), ship_after };
+}
+
+/**
+ * What a story is to the build line: `built` has passed the release gate, `parked` waits on the operator,
+ * a convoy or another machine (so a coordinator would not build it), `flight` is in the coordinator's
+ * ledger, `sent` has been handed over (a `sent` linetag, or a delegated story), and `unsent` has not.
+ */
+export function classifyStory(story: Pick<BoardStory, 'id' | 'status' | 'sent' | 'open_question' | 'blocked' | 'convoys' | 'operator_steps' | 'markers'>, facts: BoardLineFacts = {}): BoardStoryState {
+    if (isShippable(story, facts.ready_ids ?? [])) { return 'built'; }
+    const in_flight = facts.in_flight?.includes(story.id) ?? false;
+    const waiting = story.open_question || story.blocked || story.operator_steps.length > 0 || story.convoys.length > 0 || namedWhole(story.id, (facts.waiting_questions ?? []).join('\n'));
+    if (waiting || (!in_flight && excludesMachine(story.markers, facts.machine))) { return 'parked'; }
+    if (in_flight) { return 'flight'; }
+    return story.sent || story.id.startsWith(DELEGATED_ID_PREFIX) ? 'sent' : 'unsent';
+}
+
+/** the fewest stories that may sit above the build line once it is moved: the ship line, or the lowest story in flight, whichever is lower on the board */
+export function boardLineFloor(stories: ReadonlyArray<BoardStory>, facts: BoardLineFacts = {}): number {
+    let floor = boardLinePositions(stories, facts).ship_after;
+    stories.forEach((story, index) => {
+        if (facts.in_flight?.includes(story.id)) { floor = Math.max(floor, index + 1); }
+    });
+    return floor;
+}
+
+// the length of `[](?`, which opens every linetag
+const LINETAG_OPEN_LENGTH = 4;
+
+/** the compact UTC date a `sent=go-` tag carries, such as `20261119` */
+export function goDateStamp(now: Date): string {
+    return now.toISOString().slice(0, 10).replace(/-/g, '');
+}
+
+/** the insertion that gives a story a `sent=go-<date>` linetag: into its last linetag, or a new one at the end of its heading */
+function sentTagChange(story: BoardStory, now: Date): TextChange {
+    const tag = `sent=go-${goDateStamp(now)}`;
+    const tags = [...story.line.matchAll(LINETAG_PATTERN)];
+    const last = tags[tags.length - 1];
+    if (!last) { return { from: story.line_start + story.line.length, insert: ` [](?${tag})` }; }
+    const close = (last.index ?? 0) + last[0].length - 1;
+    return { from: story.line_start + close, insert: last[1].length === 0 ? tag : `&${tag}` };
+}
+
+/** the deletions that take a story's `sent` linetag param off its heading, along with a linetag it leaves empty */
+function sentRemovalChanges(story: BoardStory): TextChange[] {
+    const changes: TextChange[] = [];
+    for (const tag of story.line.matchAll(LINETAG_PATTERN)) {
+        const params = tag[1].split('&');
+        const sent_index = params.findIndex(pair => pair === 'sent' || pair.startsWith('sent='));
+        if (sent_index < 0) { continue; }
+        const tag_start = story.line_start + (tag.index ?? 0);
+        if (params.length === 1) {
+            const spaced = (tag.index ?? 0) > 0 && story.line[(tag.index ?? 0) - 1] === ' ';
+            changes.push({ from: tag_start - (spaced ? 1 : 0), to: tag_start + tag[0].length, insert: '' });
+            continue;
+        }
+        const inner_start = tag_start + LINETAG_OPEN_LENGTH;
+        const before = params.slice(0, sent_index).reduce((length, pair) => length + pair.length + 1, 0);
+        const from = inner_start + before;
+        // the first param takes the ampersand after it, any other the one before it
+        changes.push(sent_index === 0 ? { from, to: from + params[0].length + 1, insert: '' } : { from: from - 1, to: from + params[sent_index].length, insert: '' });
+    }
+    return changes;
+}
+
+/**
+ * What moving the build line to sit after `after` stories would do to a board.
+ * - count: the stories below the ship line and above the drop that a coordinator will build (those it has, and those this hands over)
+ * - parked: the titles of the stories in that range it will not build, which wait on the operator, a convoy or another machine
+ * - changes: the heading edits that make it so, which touch nothing else in the board
+ */
+export interface BoardMovePlan {
+    count: number;
+    parked: string[];
+    changes: TextChange[];
+}
+
+/**
+ * The plan for moving the build line, or the reason it cannot move there. Every story between the ship
+ * line and the drop that has not been handed over gets a `sent=go-<UTC date>` linetag, the tag an
+ * operator's go adds, unless it has passed the gate or is parked. A story the move passes, between the drop
+ * and the build line's current position, that was handed over loses its `sent` linetag, unless it has passed
+ * the gate or is in flight; a story at or below the current build line keeps its tags. The line cannot go above
+ * the ship line or a story in flight.
+ */
+export function planBoardMove(text: string, facts: BoardLineFacts, after: number, now: Date): BoardMovePlan | { code: 'bad_position' | 'above_floor' } {
+    const stories = parseBoardStories(text);
+    if (!Number.isInteger(after) || after < 0 || after > stories.length) { return { code: 'bad_position' }; }
+    const { ship_after, build_after } = boardLinePositions(stories, facts);
+    if (after < boardLineFloor(stories, facts)) { return { code: 'above_floor' } as const; }
+    const plan: BoardMovePlan = { count: 0, parked: [], changes: [] };
+    stories.forEach((story, index) => {
+        const state = classifyStory(story, facts);
+        if (index >= ship_after && index < after) {
+            if (state === 'parked') { plan.parked.push(story.title); return; }
+            if (state === 'built') { return; }
+            plan.count += 1;
+            if (state === 'unsent') { plan.changes.push(sentTagChange(story, now)); }
+        } else if (index >= after && index < build_after && story.sent && state !== 'flight' && state !== 'built') {
+            plan.changes.push(...sentRemovalChanges(story));
+        }
+    });
+    return plan;
 }
 
 /**
@@ -346,9 +461,19 @@ export function boardLinesFrom(story_docs: ReadonlyArray<StoryDocument>, facts_b
         if (!TODO_BOARD_PATH.test(doc.doc_path)) { continue; }
         const stories = parseBoardStories(doc.text);
         if (stories.length === 0) { continue; }
-        const { build_after, ship_after } = boardLinePositions(stories, facts_by_doc.get(doc.doc_path) ?? {});
-        const story_ids = stories.slice(0, COORDINATOR_BOARD_MAX_STORIES).map(story => story.id);
-        entries.push({ doc_path: doc.doc_path, story_ids, build_after: Math.min(build_after, story_ids.length), ship_after: Math.min(ship_after, story_ids.length) });
+        const facts = facts_by_doc.get(doc.doc_path) ?? {};
+        const { build_after, ship_after } = boardLinePositions(stories, facts);
+        const shown = stories.slice(0, COORDINATOR_BOARD_MAX_STORIES);
+        const story_ids = shown.map(story => story.id);
+        entries.push({
+            doc_path: doc.doc_path,
+            story_ids,
+            story_titles: shown.map(story => story.title),
+            story_states: shown.map(story => classifyStory(story, facts)),
+            build_after: Math.min(build_after, story_ids.length),
+            ship_after: Math.min(ship_after, story_ids.length),
+            floor_after: Math.min(boardLineFloor(stories, facts), story_ids.length),
+        });
     }
     return entries.sort((a, b) => (a.doc_path < b.doc_path ? -1 : a.doc_path > b.doc_path ? 1 : 0));
 }

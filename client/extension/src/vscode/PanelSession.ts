@@ -22,6 +22,7 @@ import {
 } from '../lib/settings';
 import type { HashMapOf, Doc } from '../types/general';
 import { ActivityCommands } from './ActivityCommands';
+import { BoardLineCommands } from './BoardLineCommands';
 import { CoordinatorCommands } from './CoordinatorCommands';
 import type { AgentAnalyser } from './AgentAnalyser';
 import type { AudioCaptureCoordinator, AudioPanelRegistration } from './AudioCaptureCoordinator';
@@ -133,6 +134,7 @@ export class PanelSession {
 	// demand/withdraw track whether this panel is drawing an `agent` card, never whether the shared analyser is running
 	private readonly activity_commands: ActivityCommands;
 	private readonly coordinator_commands: CoordinatorCommands;
+	private readonly board_line_commands: BoardLineCommands;
 	private readonly post_to_webview: (message: Record<string, unknown>) => void;
 	private activity_demanded = false;
 	private readonly last_parse_duration_ms = new Map<string, number>();
@@ -161,6 +163,7 @@ export class PanelSession {
 		this.post_to_webview = (message: Record<string, unknown>): void => { this.webviewPanel.webview.postMessage(message); };
 		this.activity_commands = new ActivityCommands(this.base_uri, this.activity_analyser, this.post_to_webview, () => this.activityTargetColumn());
 		this.coordinator_commands = new CoordinatorCommands(this.activity_analyser, this.post_to_webview);
+		this.board_line_commands = new BoardLineCommands(this.activity_analyser, this.post_to_webview, (abs_path, changes) => this.applyEditTextToDoc(abs_path, changes), abs_path => this.resolveWorkspaceUri(abs_path));
 	}
 
 	// rebuilds an absolute path into a URI carrying the workspace scheme, so discovery and opens never assume file:
@@ -544,6 +547,7 @@ export class PanelSession {
 		try {
 			if (await this.activity_commands.handleMessage(e)) { return; }
 			if (await this.coordinator_commands.handleMessage(e)) { return; }
+			if (await this.board_line_commands.handleMessage(e)) { return; }
 			switch (e.type) {
 				case 'requestInitialState': return this.handleRequestInitialState();
 				case 'updateSetting': return this.handleUpdateSetting(e);

@@ -2991,15 +2991,25 @@ describe('AgentAnalyser coordinators', () => {
 				wireCoordinatorFiles(undefined);
 				wireBoard(LINES_BOARD);
 				const { posted } = await boardLinesPosted();
-				expect(lastLines(posted)).toEqual([{ doc_path: 'docstech/users/dev/todo.md', story_ids: ['alpha', 'beta', 'gamma'], build_after: 1, ship_after: 0 }]);
+				expect(lastLines(posted)).toEqual([expect.objectContaining({ doc_path: 'docstech/users/dev/todo.md', story_ids: ['alpha', 'beta', 'gamma'], build_after: 1, ship_after: 0, floor_after: 0 })]);
 				expect((posted[posted.length - 1].activity as { coordinators: unknown[] }).coordinators).toEqual([]);
+			});
+
+			it('give a board\'s path and facts for moving its build line, read now, and nothing for a board it does not hold', async () => {
+				wireCoordinatorFiles(undefined);
+				wireBoard(LINES_BOARD, { [READY_PATH]: JSON.stringify({ stories: ['alpha'] }) });
+				const { analyser } = await boardLinesPosted();
+				const context = await analyser.boardContextFor('docstech/users/dev/todo.md');
+				expect(context?.abs_path).toMatch(/docstech\/users\/dev\/todo\.md$/);
+				expect(context?.facts).toMatchObject({ ready_ids: ['alpha'] });
+				expect(await analyser.boardContextFor('other/docstech/users/dev/todo.md')).toBeUndefined();
 			});
 
 			it('take the ship line from the ready file kept under the repository directory name', async () => {
 				wireCoordinatorFiles(undefined);
 				wireBoard(LINES_BOARD, { [READY_PATH]: JSON.stringify({ stories: ['alpha', 'beta'] }) });
 				const { posted } = await boardLinesPosted();
-				expect(lastLines(posted)).toEqual([expect.objectContaining({ build_after: 1, ship_after: 2 })]);
+				expect(lastLines(posted)).toEqual([expect.objectContaining({ build_after: 2, ship_after: 2 })]);
 			});
 
 			describe('read from the coordinator files and git', () => {

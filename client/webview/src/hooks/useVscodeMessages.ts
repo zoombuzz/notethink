@@ -415,6 +415,8 @@ export function useVscodeMessages(deps: VscodeMessagesDeps): VscodeMessagesState
                             head: message.selection.head,
                             anchor: message.selection.anchor,
                         },
+                        // a resend after an edit moved with the text, so the view must not scroll for it
+                        ...(message.follows_document === true ? { follows_document: true } : {}),
                     },
                 }));
                 // the doc whose selection changed is the active editor; folder mode's per-doc matcher scopes to it

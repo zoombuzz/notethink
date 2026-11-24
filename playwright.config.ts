@@ -11,6 +11,7 @@ export default defineConfig({
      * Playwright clean up after itself without taking the watcher's log with it.
      */
     outputDir: './test-results/playwright',
+    globalSetup: './playwright/harness/warm-real-host-cache.ts',
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
     retries: process.env.CI ? 2 : 1,

@@ -3,7 +3,7 @@ import { render, act } from '@testing-library/react';
 import { ACTION_TRAY_ATTRIBUTE } from './noteops';
 import { useScrollToCaret } from './viewhooks';
 import { scrollVirtualGroupToNoteId } from './virtualScrollRegistry';
-import type { NoteDisplayOptions, NoteProps } from '../types/NoteProps';
+import type { NoteDisplayOptions, NoteProps, TextSelection } from '../types/NoteProps';
 
 jest.mock('./virtualScrollRegistry', () => ({
     scrollVirtualGroupToNoteId: jest.fn(),
@@ -18,11 +18,14 @@ function Harness({ display_options, view_id }: HarnessProps): React.ReactElement
     return React.createElement('div', { id: `v${view_id}-n1` }, 'story');
 }
 
+// a card the user focused in the view, so mounting the hook frames it once for that action
 function baseDisplayOptions(): NoteDisplayOptions {
     return {
         settings: { scrollNoteIntoView: true },
         focused_seqs: [1],
         focused_notes: [{ seq: 1, stable_id: 'story-1' } as unknown as NoteProps],
+        focus_source: 'view',
+        view_focused_ids: ['story-1'],
     };
 }
 
@@ -315,6 +318,158 @@ describe('useScrollToCaret re-frames the focused note when a drawer opens or clo
         const { container, rerender } = render(React.createElement(ChromeHarness, { display_options, drawer_suffix: '-settings-drawer', drawer_open: false }));
         flushOneFrame();
         scroll_by_spy.mockClear();
+        rerender(React.createElement(ChromeHarness, { display_options, drawer_suffix: '-settings-drawer', drawer_open: true }));
+        await act(async () => { await Promise.resolve(); });
+        dispatchDrawerTransitionEnd(container.querySelector('[data-drawer-box="true"]') as Element);
+        expect(scroll_by_spy).not.toHaveBeenCalled();
+    });
+});
+
+interface SelectionHarnessProps { display_options: NoteDisplayOptions; selection?: TextSelection; }
+
+function SelectionHarness({ display_options, selection }: SelectionHarnessProps): React.ReactElement {
+    useScrollToCaret(display_options, 'v1', selection);
+    return React.createElement('div', { id: 'vv1-n1' }, 'story');
+}
+
+// the scope-note fallback: a focused chain with no user behind it
+function fallbackDisplayOptions(): NoteDisplayOptions {
+    return {
+        settings: { scrollNoteIntoView: true },
+        focused_seqs: [1],
+        focused_notes: [{ seq: 1, stable_id: 'scope' } as unknown as NoteProps],
+    };
+}
+
+function caretDisplayOptions(): NoteDisplayOptions {
+    return { ...fallbackDisplayOptions(), focused_notes: [{ seq: 1, stable_id: 'story-1' } as unknown as NoteProps], focus_source: 'editor' };
+}
+
+function caret(head: number, follows_document?: boolean): TextSelection {
+    return { main: { head, anchor: head }, ...(follows_document ? { follows_document } : {}) };
+}
+
+describe('useScrollToCaret scrolls only in answer to a user action', () => {
+    let original_raf: typeof globalThis.requestAnimationFrame;
+    let original_caf: typeof globalThis.cancelAnimationFrame;
+    let original_inner_height: number;
+    let scroll_by_spy: jest.Mock;
+    let raf_queue: FrameRequestCallback[];
+
+    function flushFrames(): void {
+        while (raf_queue.length > 0) {
+            const cb = raf_queue.shift();
+            act(() => { cb?.(0); });
+        }
+    }
+
+    beforeEach(() => {
+        mocked_scroll.mockReset();
+        mocked_scroll.mockReturnValue(false);
+        raf_queue = [];
+        original_raf = globalThis.requestAnimationFrame;
+        original_caf = globalThis.cancelAnimationFrame;
+        original_inner_height = window.innerHeight;
+        globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => { raf_queue.push(cb); return raf_queue.length; }) as unknown as typeof globalThis.requestAnimationFrame;
+        // a cancelled frame is dropped, so two effects in one commit frame the story once
+        globalThis.cancelAnimationFrame = ((handle: number) => { raf_queue[handle - 1] = () => {}; }) as unknown as typeof globalThis.cancelAnimationFrame;
+        Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true });
+        scroll_by_spy = jest.fn();
+        Element.prototype.scrollBy = scroll_by_spy as unknown as typeof Element.prototype.scrollBy;
+        // the story sits far below the viewport and clear of its sides, so a frame of it is one vertical scroll
+        Element.prototype.getBoundingClientRect = jest.fn(function (this: HTMLElement) {
+            if (this.id === 'vv1-n1') { return { top: 4000, bottom: 4040, left: 50, right: 150, width: 100, height: 40, x: 50, y: 4000, toJSON: () => ({}) }; }
+            return { top: 0, bottom: 768, left: 0, right: 800, width: 800, height: 768, x: 0, y: 0, toJSON: () => ({}) };
+        }) as unknown as typeof Element.prototype.getBoundingClientRect;
+    });
+
+    afterEach(() => {
+        globalThis.requestAnimationFrame = original_raf;
+        globalThis.cancelAnimationFrame = original_caf;
+        Object.defineProperty(window, 'innerHeight', { value: original_inner_height, configurable: true });
+    });
+
+    it('never frames the scope-note fallback, on mount or on any re-render', () => {
+        const { rerender } = render(React.createElement(SelectionHarness, { display_options: fallbackDisplayOptions() }));
+        flushFrames();
+        // each background update hands the hook a fresh focus array for the same fallback
+        for (let i = 0; i < 3; i++) {
+            rerender(React.createElement(SelectionHarness, { display_options: fallbackDisplayOptions() }));
+            flushFrames();
+        }
+        expect(scroll_by_spy).not.toHaveBeenCalled();
+        expect(mocked_scroll).not.toHaveBeenCalled();
+    });
+
+    it('scrolls nothing on a re-render whose focus is unchanged', () => {
+        const { rerender } = render(React.createElement(SelectionHarness, { display_options: baseDisplayOptions() }));
+        flushFrames();
+        scroll_by_spy.mockClear();
+        for (let i = 0; i < 3; i++) {
+            rerender(React.createElement(SelectionHarness, { display_options: { ...baseDisplayOptions(), focused_seqs: [i + 5] } }));
+            flushFrames();
+        }
+        expect(scroll_by_spy).not.toHaveBeenCalled();
+    });
+
+    it('frames once when the user moves the editor caret', () => {
+        const { rerender } = render(React.createElement(SelectionHarness, { display_options: caretDisplayOptions(), selection: caret(10) }));
+        flushFrames();
+        scroll_by_spy.mockClear();
+        rerender(React.createElement(SelectionHarness, { display_options: caretDisplayOptions(), selection: caret(20) }));
+        flushFrames();
+        expect(scroll_by_spy).toHaveBeenCalledTimes(1);
+        rerender(React.createElement(SelectionHarness, { display_options: caretDisplayOptions(), selection: caret(20) }));
+        flushFrames();
+        expect(scroll_by_spy).toHaveBeenCalledTimes(1);
+    });
+
+    it('frames nothing when the host resends a caret an edit shifted', () => {
+        const { rerender } = render(React.createElement(SelectionHarness, { display_options: caretDisplayOptions(), selection: caret(10) }));
+        flushFrames();
+        scroll_by_spy.mockClear();
+        rerender(React.createElement(SelectionHarness, { display_options: caretDisplayOptions(), selection: caret(90, true) }));
+        flushFrames();
+        expect(scroll_by_spy).not.toHaveBeenCalled();
+    });
+
+    it('frames once when the user focuses another card in the view', () => {
+        const { rerender } = render(React.createElement(SelectionHarness, { display_options: baseDisplayOptions() }));
+        flushFrames();
+        scroll_by_spy.mockClear();
+        rerender(React.createElement(SelectionHarness, { display_options: { ...baseDisplayOptions(), view_focused_ids: ['story-2'] } }));
+        flushFrames();
+        expect(scroll_by_spy).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('useScrollToCaret leaves the fallback focus alone when a drawer opens', () => {
+    let original_raf: typeof globalThis.requestAnimationFrame;
+    let scroll_by_spy: jest.Mock;
+
+    function dispatchDrawerTransitionEnd(el: Element): void {
+        const event = new Event('transitionend', { bubbles: true });
+        Object.defineProperty(event, 'propertyName', { value: 'grid-template-rows' });
+        act(() => { el.dispatchEvent(event); });
+    }
+
+    beforeEach(() => {
+        mocked_scroll.mockReset();
+        mocked_scroll.mockReturnValue(false);
+        original_raf = globalThis.requestAnimationFrame;
+        globalThis.requestAnimationFrame = (() => 0) as unknown as typeof globalThis.requestAnimationFrame;
+        scroll_by_spy = jest.fn();
+        Element.prototype.scrollBy = scroll_by_spy as unknown as typeof Element.prototype.scrollBy;
+    });
+
+    afterEach(() => {
+        globalThis.requestAnimationFrame = original_raf;
+    });
+
+    it('does not re-frame a scope note no user focused', async () => {
+        mockChromeRects({ toolbarBottom: 26, drawerBottom: 300, noteRect: { top: 150, bottom: 190, left: 50, right: 150 } });
+        const display_options = fallbackDisplayOptions();
+        const { container, rerender } = render(React.createElement(ChromeHarness, { display_options, drawer_suffix: '-settings-drawer', drawer_open: false }));
         rerender(React.createElement(ChromeHarness, { display_options, drawer_suffix: '-settings-drawer', drawer_open: true }));
         await act(async () => { await Promise.resolve(); });
         dispatchDrawerTransitionEnd(container.querySelector('[data-drawer-box="true"]') as Element);

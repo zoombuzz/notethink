@@ -162,15 +162,21 @@ export function useViewContext(props: ViewProps): ViewContext {
     const view_selected_ids = display_options.view_selected_ids;
     // consulted only when there is no editor selection, so the editor-open path is unchanged
     const view_caret = display_options.view_caret;
-    deepest.note = useMemo(() => {
-        return resolveFocusedNote(view_focused_ids, props.notes || [], editor_derived_match, view_caret) || parent_context;
+    const user_focused_note = useMemo(() => {
+        return resolveFocusedNote(view_focused_ids, props.notes || [], editor_derived_match, view_caret);
     }, [
         view_focused_ids,
-        parent_context,
         props.notes,
         editor_derived_match,
         view_caret,
     ]);
+    // the scope note stands in when no user focused anything, and focus_source stays unset so nothing scrolls to it
+    deepest.note = user_focused_note || parent_context;
+    if (user_focused_note) {
+        display_options.focus_source = editor_derived_match ? 'editor' : 'view';
+    } else {
+        delete display_options.focus_source;
+    }
     if (deepest.note) {
         display_options.focused_notes = (deepest.note.parent_notes || []).concat([deepest.note]);
         display_options.focused_seqs = focusedChainFor(deepest.note);

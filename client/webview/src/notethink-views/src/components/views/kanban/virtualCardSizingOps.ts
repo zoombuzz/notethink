@@ -122,6 +122,28 @@ export function scrollOffsetForIndex(
     return Math.max(0, row_end - viewport_size);
 }
 
+/**
+ * How far the reader's top card moved within the group when its rows changed (a card filed or removed
+ * above, a row above re-measured), so the caller can scroll by the same amount and the card stays where
+ * the reader sees it. The reader's top card is the first row still showing at `scroll_offset` before the
+ * change; 0 when the reader is above the group's top, or that card left the group.
+ */
+export function anchorShift(
+    prev_ids: ReadonlyArray<string>,
+    prev_sizes: ReadonlyArray<number>,
+    scroll_offset: number,
+    next_ids: ReadonlyArray<string>,
+    next_sizes: ReadonlyArray<number>,
+): number {
+    if (scroll_offset <= 0) { return 0; }
+    const prev_offsets = rowOffsets(prev_sizes);
+    const anchor_index = prev_offsets.findIndex((top, index) => top + (prev_sizes[index] ?? 0) > scroll_offset);
+    if (anchor_index < 0) { return 0; }
+    const next_index = next_ids.indexOf(prev_ids[anchor_index]);
+    if (next_index < 0) { return 0; }
+    return (rowOffsets(next_sizes)[next_index] ?? 0) - prev_offsets[anchor_index];
+}
+
 /** clamp a scroll offset to what the content has to give, so an emptied group cannot pin one past its own end */
 export function clampScrollOffset(offset: number, content_height: number, viewport_size: number): number {
     const max_offset = Math.max(0, content_height - viewport_size);

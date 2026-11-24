@@ -23,6 +23,7 @@ export type NoteClickHandler = (event: MouseEvent<HTMLElement>, note: NoteProps 
  * - groupDisplay: each group's order and visibility; absent means the natural (derived) order with every group shown, which is how the cascade's empty array arrives here. A group whose entry carries `shown: false` is dropped from both Kanban and Line view
  * - groupOrder: how the groups are ordered - `custom` reads groupDisplay's own order, the other modes recompute it from the live notes on every render, `newestFirst` and `newestLast` from each card's ordering timestamp as its card type defines it
  * - view_expanded_ids: stable_ids of the notes the user manually expanded past their clip height, newest last and capped by nextExpandedIds so the persisted list cannot grow without bound; the manual override layer under autoExpandFocusedNote, and the reason expansion outlives a remount
+ * - focus_source: where focused_notes came from, derived per render: the editor caret, the view's own focus (a click, keyboard navigation, a jump), or absent when focus fell back to the scope note, which no user put in focus and the view therefore never scrolls to
  */
 export interface NoteDisplayOptions {
     id?: string;
@@ -63,6 +64,7 @@ export interface NoteDisplayOptions {
     };
     focused_notes?: NoteProps[];
     focused_seqs?: number[];
+    focus_source?: 'editor' | 'view';
     selected_seqs?: number[];
     selected_notes?: NoteProps[];
     cropped_focused_seqs?: number[];
@@ -279,9 +281,14 @@ export interface TextPosition {
     line: number,
 }
 
+/**
+ * The active editor's selection, as the host reports it.
+ * - follows_document: the host resent this selection after re-parsing the document, so any change in its offsets follows the text (an edit above the caret) rather than a caret the user moved
+ */
 export interface TextSelection {
     main: {
         head: number,
         anchor: number,
     },
+    follows_document?: boolean,
 }

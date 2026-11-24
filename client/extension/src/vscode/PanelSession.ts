@@ -285,7 +285,7 @@ export class PanelSession {
 			this.active_doc = await this.buildDocFromUriAndText(uri, text, 'fsWatcher', false);
 		}
 		this.sendDoc(this.active_doc);
-		this.sendCurrentSelection();
+		this.sendCurrentSelection(true);
 	}
 
 	/**
@@ -325,11 +325,13 @@ export class PanelSession {
 		});
 	}
 
-	private sendSelection(doc_path: string, head: number, anchor: number): void {
+	// follows_document: resent after the document changed, so it moved with the text and the view frames nothing
+	private sendSelection(doc_path: string, head: number, anchor: number, follows_document = false): void {
 		this.webviewPanel.webview.postMessage({
 			type: 'selectionChanged',
 			docPath: doc_path,
 			selection: { head, anchor },
+			...(follows_document ? { follows_document: true } : {}),
 		});
 	}
 
@@ -342,13 +344,13 @@ export class PanelSession {
 		});
 	}
 
-	private sendCurrentSelection(): void {
+	private sendCurrentSelection(follows_document = false): void {
 		if (!this.active_path) { return; }
 		const editor = vscode.window.visibleTextEditors.find(ed => ed.document.uri.path === this.active_path);
 		if (editor) {
 			const head = editor.document.offsetAt(editor.selection.active);
 			const anchor = editor.document.offsetAt(editor.selection.anchor);
-			this.sendSelection(this.active_path, head, anchor);
+			this.sendSelection(this.active_path, head, anchor, follows_document);
 		} else {
 			// no visible editor owns this doc, so the board becomes the caret owner instead of pinning a phantom caret
 			this.sendSelectionCleared(this.active_path);
@@ -441,7 +443,7 @@ export class PanelSession {
 		const visibleEditorsSubscription = vscode.window.onDidChangeVisibleTextEditors(() => {
 			this.syncActiveFileWatcher();
 			// re-evaluate caret ownership when editors open or close: a closed editor hands the caret back to the board
-			this.sendCurrentSelection();
+			this.sendCurrentSelection(true);
 		});
 		const configSubscription = vscode.workspace.onDidChangeConfiguration(e => this.onDidChangeConfiguration(e));
 		this.audio_registration = this.audio_coordinator?.register(this.post_to_webview);
@@ -480,7 +482,7 @@ export class PanelSession {
 				if (!skip_parse) { this.last_parse_duration_ms.set(e.document.uri.path, Date.now() - started_ms); }
 				this.sendDoc(this.active_doc);
 				// send selection after doc update so the webview never has stale MDAST with fresh caret
-				this.sendCurrentSelection();
+				this.sendCurrentSelection(true);
 			} catch (err) {
 				this.logUnlessStale('onDidChangeTextDocument', `failed to process document change for ${e.document.uri.path}`, err);
 			}
@@ -1561,7 +1563,7 @@ export class PanelSession {
 			if (document.uri.path === this.active_path) {
 				this.active_doc = edited_doc;
 				this.sendDoc(this.active_doc);
-				this.sendCurrentSelection();
+				this.sendCurrentSelection(true);
 			} else {
 				// folder/background edit: route through sendDoc so the merge strategy applies
 				this.sendDoc(edited_doc);

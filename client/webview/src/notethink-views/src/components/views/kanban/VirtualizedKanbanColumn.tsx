@@ -15,8 +15,10 @@ import type { BoardLineSlots, BuildLineDrag } from "../../../lib/boardlineops";
 import { useCardHeightCache } from "./useCardHeightCache";
 import { useGroupScrollOffset } from "./useGroupScrollOffset";
 import { registerVirtualGroup, unregisterVirtualGroup } from "../../../lib/virtualScrollRegistry";
+import { findScrollParent } from "../../../lib/viewhooks";
+import { scrollForCause } from "../../../lib/scrollops";
 import type { KanbanColumnDescriptor } from "./useKanbanColumns";
-import { GROUP_OVERSCAN_COUNT, MIN_GROUP_LIST_HEIGHT, totalContentHeight, rowOffsets, visibleRowRange, scrollOffsetForIndex } from "./virtualCardSizingOps";
+import { GROUP_OVERSCAN_COUNT, MIN_GROUP_LIST_HEIGHT, totalContentHeight, rowOffsets, visibleRowRange, scrollOffsetForIndex, anchorShift } from "./virtualCardSizingOps";
 import view_specific_styles from "../../ViewRenderer.module.scss";
 
 const debug = Debug("nodejs:notethink-views:VirtualizedKanbanColumn");
@@ -133,10 +135,11 @@ export default function VirtualizedKanbanColumn(props: VirtualizedKanbanColumnPr
         notes, display_options, view, handlers, dragDisabled, card_height, card_widths, reportMeasuredHeight, onRowResize, line_slots, line_drag,
     }), [notes, display_options, view, handlers, dragDisabled, card_height, card_widths, reportMeasuredHeight, onRowResize, line_slots, line_drag]);
     // measurement_tick forces recompute on a real height landing; its value itself is unused
-    const content_height = useMemo(() => {
-        const row_sizes = Array.from({ length: stable_ids.length }, (_, index) => item_size(index));
-        return totalContentHeight(row_sizes);
-    }, [stable_ids, item_size, measurement_tick]);
+    const layout_sizes = useMemo(
+        () => Array.from({ length: stable_ids.length }, (_, index) => item_size(index)),
+        [stable_ids, item_size, measurement_tick],
+    );
+    const content_height = totalContentHeight(layout_sizes);
     // full content height, floored so an empty group still offers a droppable area
     const list_root_height = Math.max(content_height, MIN_GROUP_LIST_HEIGHT);
     const list_root_ref = useRef<HTMLDivElement | null>(null);
@@ -148,6 +151,22 @@ export default function VirtualizedKanbanColumn(props: VirtualizedKanbanColumnPr
         scroll_offset_ref.current = scroll_offset;
         list_height_ref.current = list_height;
     });
+    // scroll anchoring cannot follow solved row offsets, so a change above the reader's card gets an equal scroll
+    const layout_ref = useRef<{ ids: ReadonlyArray<string>; sizes: ReadonlyArray<number> } | undefined>(undefined);
+    useLayoutEffect(() => {
+        const prev = layout_ref.current;
+        layout_ref.current = { ids: stable_ids, sizes: layout_sizes };
+        const list_root = list_root_ref.current;
+        if (!prev || !list_root) { return; }
+        // groups side by side share one scroller, so only the reader's group holds: the only one, or the hovered one
+        const only_group = list_root.closest<HTMLElement>('[data-total-columns]')?.dataset.totalColumns === '1';
+        if (!only_group && !list_root.matches(':hover')) { return; }
+        const shift = anchorShift(prev.ids, prev.sizes, scroll_offset_ref.current, stable_ids, layout_sizes);
+        if (shift === 0) { return; }
+        const scroller = findScrollParent(list_root, 'y');
+        scrollForCause('hold-place', `hold the reader's card in group ${column.value} by ${shift}px`, () => { scroller.scrollTop += shift; });
+        setScrollOffset(scroll_offset_ref.current + shift);
+    }, [stable_ids, layout_sizes, column.value, setScrollOffset]);
     // the .notes wrapper below .column - the portal target getContainerForClone needs for the clone's card look
     const notes_ref = useRef<HTMLDivElement | null>(null);
     // scroll-to-focus asks the registry to scroll a card into the mounted window before framing it

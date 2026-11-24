@@ -103,6 +103,16 @@ test.describe('Build and ship lines', () => {
         }
     }
 
+    test('the ship line sits a pixel low and the build line a pixel high, so each meets a highlighted ring cleanly', async ({ page }) => {
+        await openSingleFile(page, 'board-lines.md', 'kanban', 'card');
+        await demandSeen(page);
+        await postSnapshot(page, [boardRow(IDS, 4, 2)]);
+        await expect(page.getByTestId('board-line-build').first()).toBeVisible();
+        const offset = (kind: string): Promise<string> => page.getByTestId(`board-line-${kind}`).first().evaluate(el => getComputedStyle(el).top);
+        expect(await offset('ship')).toBe('1px');
+        expect(await offset('build')).toBe('-1px');
+    });
+
     test('the document view draws the ship line after the second story and the build line after the fourth', async ({ page }) => {
         await openSingleFile(page, 'board-lines.md', 'document', 'card');
         await demandSeen(page);

@@ -1,26 +1,23 @@
 # Prod-ready Results
-# Version: 0.4.57
-# Date: 2026-11-19T12:52:00Z
-# Tree: HEAD 5230e0b plus working tree (31 changed or new paths)
-# Stories: draggable-build-line doing -> code-review
-# Ship verdict: Ready to ship: /push-prod will move "Drag the build line to set what gets built" to done.md
+# Version: 0.4.59
+# Date: 2026-11-24T16:38:42Z
+# Tree: HEAD 1c2491f plus the uncommitted batch (23 changed paths)
+# Stories: scroll-only-on-user-action doing -> code-review; playwright-webserver-start-timeouts doing -> code-review
+# Ship verdict: Ready to ship: /push-prod will move both stories to done.md
 # ---
-Story-state intake | ok | 1 at doing | fresh
-Story reconciliation | ok | all tasks already ticked | fresh
-Overseer inbox | skipped | no overseer review | skipped
-Build | ok | webpack build exit 0 | fresh
-Lint | ok | green | reused (green at 2026-11-19T12:44:03Z)
-Project guards | skipped | none | skipped (covered by lint and Jest)
-Dependency audit | skipped | not run in this close | skipped
-CODING_STANDARDS | ok | mechanical checks and inline pass clean | fresh
-Exposure | ok | public: scan clean, reading clean | fresh
-Fleet fix check | ok | not a fleet fix (notethink-only board lines) | fresh
-Jest | ok | 4174/4174 passed (186 files) | reused (green at 2026-11-19T12:43:45Z)
-Playwright | ok | 406/406 passed | fresh
-Todo/Done | ok | board format 0 findings, move rehearsed | fresh
-Story-state advance | ok | doing -> code-review | fresh
-Version bump | ok | 0.4.57 | fresh
+Story intake | 2 at doing, every task ticked | move rehearsed, exit 0 for both
+Build | pass | webpack build, exit 0 | fresh
+Lint | pass | 21/21 | reused (green at 2026-11-24T16:36:23Z, tree unchanged)
+Project guards | none for this project
+Dependency audit | pass | no known vulnerabilities | fresh
+CODING_STANDARDS | pass | mechanical greps clean, inline pass clean | fresh
+Exposure | pass | public scan clean, prose and fixtures read | fresh
+Fleet fix check | not a fleet fix | playwright.config.ts gains a global setup that warms notethink's real-host web build cache only | fresh
+Jest | pass | 4204/4204 (187 files) | reused (green at 2026-11-24T16:36:49Z)
+Playwright | pass | 414/414, none flaky, none skipped | reused (green at 2026-11-24T16:36:01Z)
+Story-state advance | both doing -> code-review
+Version bump | 0.4.59
 # --- Fixed during review ---
 none
 # --- Open ---
-none; the manual check stays a `+ manual:` line for the testing phase
+none

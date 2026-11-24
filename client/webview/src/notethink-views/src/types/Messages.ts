@@ -295,6 +295,9 @@ export interface DocDeletedMessage {
 /**
  * Extension -> webview: where the editor's caret and selection sit in a doc; `selection` is null when no
  * editor owns the doc, which hands focus and selection to the view.
+ * - follows_document: set when the host resends the selection after the document changed (an edit, a
+ *   refresh, an editor opening or closing), so the caret moved with the text and not by the user; the view
+ *   frames the caret's note only for a selection without it
  */
 export interface SelectionChangedMessage {
     type: 'selectionChanged';
@@ -303,6 +306,7 @@ export interface SelectionChangedMessage {
         head: number;
         anchor: number;
     } | null;
+    follows_document?: boolean;
 }
 
 /**

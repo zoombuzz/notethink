@@ -1,4 +1,4 @@
-import { rowSizeFor, groupListHeight, totalContentHeight, rowOffsets, visibleRowRange, scrollOffsetForIndex, clampScrollOffset, groupNeedsVirtualization, DEFAULT_ESTIMATED_CARD_HEIGHT, CARD_ROW_GAP, MIN_GROUP_LIST_HEIGHT, GROUP_LIST_BOTTOM_MARGIN } from "./virtualCardSizingOps";
+import { rowSizeFor, groupListHeight, totalContentHeight, rowOffsets, visibleRowRange, scrollOffsetForIndex, clampScrollOffset, groupNeedsVirtualization, anchorShift, DEFAULT_ESTIMATED_CARD_HEIGHT, CARD_ROW_GAP, MIN_GROUP_LIST_HEIGHT, GROUP_LIST_BOTTOM_MARGIN } from "./virtualCardSizingOps";
 
 describe('rowSizeFor', () => {
     it('uses the measured height plus the gap', () => {
@@ -165,5 +165,36 @@ describe('groupNeedsVirtualization', () => {
     it('is false before the board has ever been measured, however many cards the group holds', () => {
         expect(groupNeedsVirtualization(400, undefined)).toBe(false);
         expect(groupNeedsVirtualization(2, undefined)).toBe(false);
+    });
+});
+
+describe('anchorShift', () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    const sizes = [100, 100, 100, 100];
+
+    it('moves by the height of a card filed above the reader', () => {
+        // the reader shows card c at the top (offset 250 sits inside c's 200..300)
+        expect(anchorShift(ids, sizes, 250, ['new', ...ids], [120, ...sizes])).toBe(120);
+    });
+
+    it('moves back by the height of a card removed above the reader', () => {
+        expect(anchorShift(ids, sizes, 250, ['b', 'c', 'd'], [100, 100, 100])).toBe(-100);
+    });
+
+    it('follows a row above the reader re-measuring', () => {
+        expect(anchorShift(ids, sizes, 250, ids, [140, 100, 100, 100])).toBe(40);
+    });
+
+    it('does not move for a change below the reader\'s card', () => {
+        expect(anchorShift(ids, sizes, 250, [...ids, 'e'], [...sizes, 100])).toBe(0);
+        expect(anchorShift(ids, sizes, 250, ids, [100, 100, 100, 300])).toBe(0);
+    });
+
+    it('does not move while the reader is above the group', () => {
+        expect(anchorShift(ids, sizes, 0, ['new', ...ids], [120, ...sizes])).toBe(0);
+    });
+
+    it('does not move when the reader\'s card leaves the group', () => {
+        expect(anchorShift(ids, sizes, 250, ['a', 'b', 'd'], [100, 100, 100])).toBe(0);
     });
 });

@@ -1,6 +1,73 @@
 # Todo [](?nt_view=kanban)
 
 
+### Scroll the viewer only in answer to a user action [](?id=scroll-only-on-user-action&tokens_estimated=8&sent=go-20261124&status=code-review)
+
+With no text editor open and no story highlighted, the viewer sometimes scrolls itself back to the top a while after the user has scrolled down. Nothing the user did asked for that scroll. Moving someone's view is a trusted act: the viewer must scroll only when a user action calls for it, and we must be able to show which action caused each scroll.
+
++ goal: every programmatic scroll of the viewer traces to one named user action
++ goal: background activity never moves the viewer
+  + background: a board file changing on disk, a folder rescan, a pending-work tick, the agent clock, settings arriving, a windowed group re-measuring
++ goal: the rule is written down once, enforced in code, and covered by tests that fail if a background update scrolls
++ decision 2026-11-19: the viewer scrolls only in answer to a user action it is interpreting; a re-render or a data refresh is never a reason to scroll
++ builds on: `useScrollToCaret` and `frameFocusedStoryIntoView` in `client/webview/src/notethink-views/src/lib/viewhooks.ts`
++ builds on: CODING_STANDARDS.md > Focused-note scroll framing, which says how a focused note is framed but not when a scroll is allowed
++ no PATTERNS.md entry covers when a view may scroll itself; this is a new pattern if the scroll gate below proves out
++ suspected cause, read from the code but not yet reproduced:
+  + with no editor caret and no view focus, `resolveFocusedNote` returns nothing and focus falls back to the scope note (`useViewContext.ts:173`)
+  + that fallback makes `focused_seqs` non-empty while nothing is highlighted (`useViewContext.ts:175-176`)
+  + `focused_notes` is a fresh array on every render (`concat` at `useViewContext.ts:175`), and it is in the scroll effect's deps (`viewhooks.ts:224`)
+  + so every re-render of the view runs `frameFocusedStoryIntoView` on the scope note, which sits at the top of the view
+  + when the scope note is taller than the viewport, `frameDelta` anchors its top edge (`viewhooks.ts:70`), which scrolls to the top
+  + `useViewHandlers` reads the pending-work context, and the agent scan re-marks pending work every 5 s (`activityhooks.ts:216`), which could explain the regular timing
+  + not measured: whether the scope note renders an element with the `v{view}-n{seq}` id in folder and board views; without one, this path cannot scroll and the cause is elsewhere
++ other ways the viewer can move, to rule in or out:
+  + the drawer observer re-frames the "focused" note on every drawer open or close (`viewhooks.ts:228`), which also fires for the fallback focus
+  + `scrollVirtualGroupToNoteId` scrolls a windowed group to the focused card (`virtualScrollRegistry.ts:50`)
+  + a refresh that briefly empties or shortens the view clamps the page's scroll position without any scroll call
+  + a windowed group re-measuring rows above the viewport shifts content under the user
+  + inside a card body, `useMarkdownNoteBodyScroll` scrolls only that card's clipped body, never the page
++ the user actions that may scroll the viewer:
+  + the caret or selection moving in the active editor, with `scrollNoteIntoView` on
+  + the user focusing a card in the viewer by click, keyboard navigation, breadcrumb or the jump drawer
+  + the user opening or closing a drawer over a card they focused
+  + the user dragging a card or a board line near an edge (drag autoscroll)
+  + the user changing scope (drill in or out, folder drill), which may reset to the top of the new scope
++ [X] reproduce the jump in a Playwright spec before changing any code: no editor, scroll down, then trigger each background update, and record which one moves the page
+  + cover a document view, a kanban board and a folder board; record the measured cause as a line in this story
+  + `playwright/specs/scroll-hold.spec.ts` failed before the fix: the document view threw the reader 1904px back up, and the folder board lost its place
++ measured cause 2026-11-23: every background update (an activity snapshot, a pending-work tick, settings arriving, a board file rewritten) ran `frameFocusedStoryIntoView` on the scope-note fallback, scrolling the page up 600 to 1500px towards the board's H1; every scroll write was hooked in the browser to name the caller
++ [X] scroll only when focus comes from a user: never frame the scope-note fallback, and never frame a note no user action put in focus
+  + `useViewContext` stamps `focus_source` (editor or view) only for a focus a user set; the fallback leaves it unset and the gate refuses it
+  + the host marks a selection it resends after a document update `follows_document`, so a caret an agent's edit shifted frames nothing
++ [X] fire the focus-framing effect on a change of the focused note's `stable_id` or the editor caret, not on a new `focused_notes` array
+  + key the effect on identity, per CODING_STANDARDS.md > A `seq` is valid only within the render pass that derived it
+  + one effect is keyed on the editor caret head, one on the view's focused id and virtual caret; the latest focus is read through a ref when the frame runs
++ [X] limit the drawer re-frame to a note the user focused
++ [X] route every scroll write that moves the page through one gate that takes a named cause from the list above, logging the cause under a `debug` namespace
+  + the gate refuses a scroll with no cause, so a new call site cannot scroll silently
+  + `scrollForCause` in `lib/scrollops.ts`, namespace `nodejs:notethink-views:scrollops`; the causes are `editor-caret`, `view-focus` and `drawer-toggle`, and drag autoscroll stays inside the drag library
++ [X] keep the user's place across a refresh: a data update that rebuilds or shortens the view leaves the visible card where it was
+  + measure first whether browser scroll anchoring already does this; add an explicit anchor only where it does not
+  + measured 2026-11-23: anchoring holds the document view, plain groups and a folder board; a windowed group shifted the reader 109px when a story was filed above, so `VirtualizedKanbanColumn` matches the change with a `hold-place` scroll (`anchorShift` in `virtualCardSizingOps.ts`)
+  + groups side by side share one scroller, so only the reader's group holds: the board's only group, or the one under the pointer; without the pointer the side-by-side case shifts 113px, with it the reader holds
+  + a board that shortens beneath a reader scrolled to its very end still clamps, as any page does
++ [X] add Jest cases: a re-render with an unchanged focus scrolls nothing; the fallback focus scrolls nothing; a caret move or a focus change scrolls once
+  + `viewhooks.test.ts` > scrolls only in answer to a user action, and `scrollops.test.ts`
++ [X] add a Playwright spec that scrolls down with no editor open, triggers every background update on the list, and asserts the page offset is unchanged
+  + include a board file rewritten on disk while the board is shown, and a soak of at least two agent-scan cycles
+  + `scroll-hold.spec.ts`: document, kanban, folder, windowed and pointer-group boards, a clicked card, and an edit above the editor caret; 105 of 105 over 15 repeats
++ [X] keep the existing scroll specs green (`virtual-caret`, `card-task-framing`, `kanban-autoscroll-direction`, `drawer-overlay`, `keyboard-navigation`)
+  + full suite 413 passed, none flaky
++ [X] rewrite CODING_STANDARDS.md > Focused-note scroll framing as the scroll contract: the allowed causes, the gate, and that a refresh never scrolls
+  + new section "The scroll contract: the viewer moves only for the user" above Focused-note scroll framing, which now frames only for a user action
++ [X] bump the patch version
+  + 0.4.58
++ [X] nudge the board lines to meet a highlighted story's dashed ring: the ship line 1px lower, the build line 1px higher, turned to run along a row in the rows orientation
+  + `BoardLines.module.scss`; asserted in `board-lines.spec.ts` > the ship line sits a pixel low and the build line a pixel high
++ in a document view of a single-H1 board the H1 is the only ringed card, so a caret move frames the H1 rather than the story; not changed here
+
+
 ### Drag the build line to set what gets built [](?id=draggable-build-line&sent=go-20261119&status=code-review)
 
 On a board with ready stories at the top, the dashed ship line sits below them but the solid build line still sits at the top of the column, which reads as though the ready stories were never built. Setting what a coordinator builds next also means editing the board by hand.
@@ -44,17 +111,24 @@ On a board with ready stories at the top, the dashed ship line sits below them b
 + manual: drag the build line on a project board in VS Code and confirm the coordinator starts the stories
 
 
-### Stop two specs timing out on web server start [](?id=playwright-webserver-start-timeouts&tokens_estimated=3)
+### Stop two specs timing out on web server start [](?id=playwright-webserver-start-timeouts&tokens_estimated=3&sent=go-20261124&status=code-review)
 
 Two specs failed a full Playwright run by waiting 60 seconds for their web server, then passed alone and in the next full run.
 
 + evidence 2026-11-18: `folder-latest-scan-real-host.spec.ts` and `open-viewer-single-file-kanban.spec.ts` failed once, and each passed alone in 13 seconds
 + suspected, not measured: load on the machine during the full run
-+ [ ] measure what delays the web server start when the full suite runs
-+ [ ] fix the cause so both specs start reliably in a full run
++ [X] measure what delays the web server start when the full suite runs
+  + measured: with a warm cache the real-host server is ready in about 1 s, even with 40 busy loops on 20 cores
+  + measured: with a cold cache (the first-run download of the VS Code web build) four simultaneous starts took 3 to 5 s on an idle machine, but 25 to 38 s or more under that CPU saturation, against the specs' 60 s wait
+  + cause: four real-host specs each start their own server on a possibly cold cache at the same moment in a full run, and contend for the download and the CPU; no timeout change needed
++ [X] fix the cause so both specs start reliably in a full run
+  + a Playwright global setup (`playwright/harness/warm-real-host-cache.ts`) starts the server once before any spec to warm the cache
+  + evidence: full run from a cold cache, 414 passed, both specs among them
++ [X] bump the patch version
+  + 0.4.59
 
 
-### Send envelopes between machines through a sync service [](?id=coordinator-sync-client)
+### Send envelopes between machines through a sync service [](?id=coordinator-sync-client&sent=go-20261124)
 
 Story [[coordinator-views]] reaches agents on the same machine only. An agent on another machine is out of reach unless the operator opens a second window there. This story adds delivery between machines, through a sync service chosen in a setting.
 
@@ -79,3 +153,4 @@ Story [[coordinator-views]] reaches agents on the same machine only. An agent on
 + [ ] cover the setting, the process lifecycle and the routing choice with Jest tests
 + [ ] bump the patch version
 + decision 2026-11-13: hold this story until thinkersync releases its client library and per-instance process; no build against a fake of their contract
++ blocked 2026-11-24: sent with the rest of the board, but thinkersync's client library is still not released as a package, so the hold above still applies; unblocked when the library and per-instance process are released

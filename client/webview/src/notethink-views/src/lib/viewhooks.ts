@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ACTION_TRAY_ATTRIBUTE, findBodyItemElement, kanbanDraggableId } from './noteops';
 import { scrollVirtualGroupToNoteId } from './virtualScrollRegistry';
+import { caretFrameCause, scrollForCause, userFocusFrameCause, type ScrollCause } from './scrollops';
 import type { NoteDisplayOptions, TextSelection } from '../types/NoteProps';
 
 // small extra so the story sits clear of the sticky header rather than flush against it
@@ -133,9 +134,10 @@ function reachWithActionTray(story: HTMLElement, note_element: HTMLElement): { t
  * Scroll the focused story so it clears the sticky header stack (toolbar plus any open drawer),
  * and horizontally past the board edge for a kanban group. Does nothing when the story has no
  * element in the DOM, or is already fully clear of the header stack - frameDelta then returns 0
- * on both axes, so a story already in view is never yanked.
+ * on both axes, so a story already in view is never yanked. Each write goes through the scroll
+ * gate with the user action that asked for it.
  */
-function frameFocusedStoryIntoView(focused_seqs: number[] | undefined, view_id: string): void {
+function frameFocusedStoryIntoView(focused_seqs: number[] | undefined, view_id: string, cause: ScrollCause): void {
     const resolved = resolveCaretTarget(focused_seqs, view_id, undefined);
     if (!resolved) { return; }
     // frames the top-level story card (the visible ring), not the deepest focused sub-note
@@ -148,12 +150,12 @@ function frameFocusedStoryIntoView(focused_seqs: number[] | undefined, view_id: 
     const v = findScrollParent(story, 'y');
     const v_bounds = scrollerViewportBounds(v, 'y');
     const dy = frameDelta(rect.top - ring, rect.bottom + ring, Math.max(v_bounds.start, occluder_top), v_bounds.end);
-    if (dy !== 0) { v.scrollBy({ top: dy, behavior: 'smooth' }); }
+    if (dy !== 0) { scrollForCause(cause, `frame story vertically by ${dy}px`, () => v.scrollBy({ top: dy, behavior: 'smooth' })); }
     // horizontal: reserve the ring against the board edge; a document view has no x scroller, so dx is 0
     const h = findScrollParent(story, 'x');
     const h_bounds = scrollerViewportBounds(h, 'x');
     const dx = frameDelta(rect.left - ring, rect.right + ring, h_bounds.start, h_bounds.end);
-    if (dx !== 0) { h.scrollBy({ left: dx, behavior: 'smooth' }); }
+    if (dx !== 0) { scrollForCause(cause, `frame story horizontally by ${dx}px`, () => h.scrollBy({ left: dx, behavior: 'smooth' })); }
 }
 
 // the grid-template-rows transition .drawer animates on open/close (150ms), plus margin
@@ -186,19 +188,24 @@ function onDrawerGeometrySettled(anchor: HTMLElement, on_settled: () => void): (
 }
 
 /**
- * Scroll the focused note (the whole story) into view when focus moves.
- * Frames the story rather than the caret's body item: within-note caret reveal
- * is owned by useMarkdownNoteBodyScroll (it scrolls the clipped body's own
- * scrollTop), so this hook only positions the story in the page and, for kanban,
- * its horizontal scroll container. The story's top and left edge are always
- * brought into view; its right and bottom follow when the story fits the
- * available space (see the block/inline choice below).
+ * Frame the focused story in the page, and for kanban its horizontal scroll container, in answer to a
+ * user action and nothing else. Within-note caret reveal is owned by useMarkdownNoteBodyScroll (it
+ * scrolls the clipped body's own scrollTop), so this hook only positions the story. The story's top and
+ * left edge are always brought into view; its right and bottom follow when the story fits the available
+ * space (see frameDelta).
  *
- * A second effect re-frames the same story whenever a drawer opens or closes: the drawer floats
- * over the view rather than reflowing it, so focus-driven framing alone would miss a story the
- * drawer newly covers (or stops covering) in place. It watches every `v{view_id}-*-drawer`
- * element's `data-open` attribute via a MutationObserver (not the view's own props) so it keeps
- * working regardless of which concrete view component owns the toolbar.
+ * Three user actions frame the story, each through the scroll gate with its own cause:
+ * - editor-caret: the editor selection's head moved, and the host did not merely resend it after an edit
+ * - view-focus: the view's own focus (its focused id or virtual caret) changed
+ * - drawer-toggle: a drawer opened or closed over the focused story; the drawer floats over the view
+ *   rather than reflowing it, so focus-driven framing alone would miss a story the drawer newly covers.
+ *   A MutationObserver watches every `v{view_id}-*-drawer` element's `data-open` attribute, so it works
+ *   whichever view component owns the toolbar
+ *
+ * Each effect is keyed on the input the user changed, never on the focused note array, which is rebuilt
+ * on every render: a re-render or a data refresh is never a reason to scroll. Focus that fell back to the
+ * scope note has no source, so the gate refuses it. The latest focus is read through a ref when a frame
+ * runs, since a seq is valid only within the render pass that derived it.
  */
 export function useScrollToCaret(
     display_options: NoteDisplayOptions,
@@ -206,36 +213,52 @@ export function useScrollToCaret(
     selection: TextSelection | undefined,
 ): void {
     const scroll_raf_ref = useRef<number>(0);
-    useEffect(() => {
-        if (!display_options.settings?.scrollNoteIntoView || !display_options.focused_seqs?.length) { return; }
+    const latest_ref = useRef({ display_options, selection });
+    latest_ref.current = { display_options, selection };
+    const enabled = Boolean(display_options.settings?.scrollNoteIntoView);
+    const frameLatest = (cause: ScrollCause | undefined): (() => void) | undefined => {
+        if (!cause) { return undefined; }
         cancelAnimationFrame(scroll_raf_ref.current);
-        const frameStory = (): void => frameFocusedStoryIntoView(display_options.focused_seqs, view_id);
+        const frameStory = (): void => frameFocusedStoryIntoView(latest_ref.current.display_options.focused_seqs, view_id, cause);
         // a windowed-out card has no element yet: its group scrolls it into range first, and frameStory waits a frame
-        const focused_note = display_options.focused_notes?.[display_options.focused_notes.length - 1];
-        const asked_virtualizer = focused_note !== undefined && scrollVirtualGroupToNoteId(view_id, kanbanDraggableId(focused_note));
+        const focused_notes = latest_ref.current.display_options.focused_notes;
+        const focused_note = focused_notes?.[focused_notes.length - 1];
+        let asked_virtualizer = false;
+        if (focused_note !== undefined) {
+            scrollForCause(cause, 'bring a windowed card into range', () => { asked_virtualizer = scrollVirtualGroupToNoteId(view_id, kanbanDraggableId(focused_note)); });
+        }
         scroll_raf_ref.current = requestAnimationFrame(() => {
             if (!asked_virtualizer) { frameStory(); return; }
             scroll_raf_ref.current = requestAnimationFrame(frameStory);
         });
         return () => cancelAnimationFrame(scroll_raf_ref.current);
-    }, [
-        display_options.settings?.scrollNoteIntoView,
-        display_options.focused_seqs?.length && display_options.focused_seqs[display_options.focused_seqs.length - 1],
-        display_options.focused_notes,
-        view_id,
-        selection?.main.head,
-    ]);
+    };
+    const caret_head = selection?.main.head;
+    useEffect(() => {
+        if (!enabled) { return; }
+        const { display_options: latest, selection: latest_selection } = latest_ref.current;
+        return frameLatest(caretFrameCause(latest.focus_source, latest_selection));
+    }, [enabled, view_id, caret_head]);
+    const view_focused_id = display_options.view_focused_ids?.[display_options.view_focused_ids.length - 1];
+    const view_caret = display_options.view_caret;
+    useEffect(() => {
+        if (!enabled) { return; }
+        return frameLatest(userFocusFrameCause(latest_ref.current.display_options.focus_source, 'view-focus'));
+    }, [enabled, view_id, view_focused_id, view_caret]);
     useEffect(() => {
         const doc = window?.document;
-        if (!doc || !display_options.settings?.scrollNoteIntoView || !display_options.focused_seqs?.length) { return; }
-        const focused_seqs = display_options.focused_seqs;
+        if (!doc || !enabled) { return; }
         let cancel_wait: (() => void) | undefined;
         const observer = new MutationObserver((mutations) => {
             for (const mutation of mutations) {
                 const anchor = mutation.target as HTMLElement;
                 if (!DRAWER_SUFFIXES.some(suffix => anchor.id === `v${view_id}${suffix}`)) { continue; }
                 cancel_wait?.();
-                cancel_wait = onDrawerGeometrySettled(anchor, () => frameFocusedStoryIntoView(focused_seqs, view_id));
+                cancel_wait = onDrawerGeometrySettled(anchor, () => {
+                    const latest = latest_ref.current.display_options;
+                    const cause = userFocusFrameCause(latest.focus_source, 'drawer-toggle');
+                    if (cause) { frameFocusedStoryIntoView(latest.focused_seqs, view_id, cause); }
+                });
             }
         });
         observer.observe(doc.body, { attributes: true, attributeFilter: ['data-open'], subtree: true });
@@ -243,11 +266,7 @@ export function useScrollToCaret(
             observer.disconnect();
             cancel_wait?.();
         };
-    }, [
-        display_options.settings?.scrollNoteIntoView,
-        display_options.focused_seqs?.length && display_options.focused_seqs[display_options.focused_seqs.length - 1],
-        view_id,
-    ]);
+    }, [enabled, view_id]);
 }
 
 /**

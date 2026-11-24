@@ -212,9 +212,19 @@ Per-view interaction state has two layers, and the editor wins ties. A view gest
 
 Reason: a view aggregates N files while the editor has one active doc, so state driven through the editor alone never confirms outside that doc, and state pinned to the last view click goes stale the moment the user types. Canonical: `client/webview/src/notethink-views/src/components/views/generic/useViewHandlers.ts` (the click dispatcher, through `writeViewInteractionState` in `lib/viewstateops.ts`) and `useViewContext.ts` beside it (`resolveFocusedNote`, from `lib/noteops.ts`).
 
+### The scroll contract: the viewer moves only for the user
+
+**The viewer scrolls itself only in answer to a user action it is interpreting** (operator decision). A re-render or a data refresh is never a reason to scroll: a board file rewritten on disk, a folder rescan, an activity snapshot, a pending-work tick, the agent clock or settings arriving all leave the reader where they are. Cards may move, groups reorder and lines shift around the reader; the viewport does not.
+
+- **Every scroll write that moves the viewer goes through `scrollForCause`** (`lib/scrollops.ts`), which takes a named cause, logs it under `nodejs:notethink-views:scrollops`, and refuses a write with none. A new call site that scrolls the page, a group or a board must name its cause, never write `scrollTop`, `scrollBy` or `scrollIntoView` directly. Scrolling inside one card's clipped body (`useMarkdownNoteBodyScroll`) is not moving the viewer, and drag autoscroll belongs to the drag library while the user drags.
+- **The causes are `editor-caret`, `view-focus`, `drawer-toggle` and `hold-place`**, each defined in the `ScrollCause` header. A scroll that frames a note needs a focus a user set: the scope-note fallback `useViewContext` uses when nothing is focused carries no `focus_source`, so the gate refuses it.
+- **Key a framing effect on the input the user changed** (the editor caret head, the view's focused id or virtual caret), never on `focused_notes` or `focused_seqs`, which are rebuilt on every render.
+- **A caret the host resends after a document change follows the text, not the user.** `PanelSession` marks it `follows_document`, and the view frames nothing for it, so an agent's edit above the caret does not move the viewer.
+- **Keep the reader's place when the board changes above them.** Browser scroll anchoring holds plain flow (`scroll-hold.spec.ts` measures it); a windowed group's absolutely positioned rows defeat it, so `VirtualizedKanbanColumn` matches a change above the reader's card with an equal `hold-place` scroll, in the reader's group only, since groups side by side share one scroller.
+
 ### Focused-note scroll framing
 
-When a note becomes focused or selected, `useScrollToCaret` (`viewhooks.ts`) frames it:
+When a user action focuses or selects a note, `useScrollToCaret` (`viewhooks.ts`) frames it:
 
 - **The highlight ring is visible on every edge, never cropped.** The ring is an `outline` with offset and width that `getBoundingClientRect` excludes, so the scroll reserves space for it, measured against the scroll container's client size, not `window.innerWidth/innerHeight`.
 - **A note that fits** the viewer shows whole, ring included; **one wider or taller** than the viewer anchors top-left.

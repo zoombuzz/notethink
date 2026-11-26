@@ -165,14 +165,14 @@ const parse_worker_pool = new ParseWorkerPool();
  * Module-level, not per-hook-instance, so releaseFolderDocContent (called from FolderTreeComposer,
  * far from this hook) can reach the same cache without threading a callback through props.
  *
- * `resolved` remembers every (id, content_key) ever resolved and is never cleared by a release: it
+ * `resolved` remembers the latest content_key resolved per id and is never cleared by a release: it
  * stops the effect below from re-parsing a doc whose content has already been released after being
- * fully digested. A genuine content change carries a new content_key, which `resolved` has never
- * seen, so it always triggers a fresh parse.
+ * fully digested. Any content_key other than the latest, a return to an earlier one included,
+ * triggers a fresh parse.
  */
 const cache = new Map<string, ParsedEntry>();
 const pending = new Set<string>();
-const resolved = new Set<string>();
+const resolved = new Map<string, string>();
 
 /**
  * Drops a folder doc's parsed content once its merge has cached what it needed, so the webview
@@ -197,28 +197,28 @@ export function resetWorkerParsedDocsCacheForTests(): void {
  * the main thread; docs that already carry `content` pass through untouched. A doc awaiting its
  * parse is returned as-is, which composers already treat as not ready, so the board renders every
  * other file immediately and this one joins on its next commit. Parsed once per (id, content_key);
- * never re-parsed while unchanged, including a doc already released via releaseFolderDocContent.
+ * never re-parsed while unchanged (the latest content_key per id), including a doc already released via releaseFolderDocContent.
  */
 export function useWorkerParsedDocs(docs: HashMapOf<Doc> | undefined): HashMapOf<Doc> | undefined {
     const [resolved_tick, setResolvedTick] = useState(0);
     useEffect(() => {
         if (!docs) { return; }
         const known_ids = new Set(Object.keys(docs));
-        // forget bookkeeping for docs no longer on the board, or `resolved` grows one entry per (id, hash) ever seen
-        for (const key of [...resolved]) { if (!known_ids.has(key.slice(0, key.indexOf(':')))) { resolved.delete(key); } }
+        // forget bookkeeping for docs no longer on the board, or `resolved` grows one entry per id ever seen
+        for (const id of [...resolved.keys()]) { if (!known_ids.has(id)) { resolved.delete(id); } }
         for (const id of [...cache.keys()]) { if (!known_ids.has(id)) { cache.delete(id); } }
         for (const [id, doc] of Object.entries(docs)) {
             if (!needsParsing(doc)) { continue; }
             const content_key = docContentKey(doc);
             const resolved_key = `${id}:${content_key}`;
-            if (resolved.has(resolved_key)) { continue; }
+            if (resolved.get(id) === content_key) { continue; }
             if (pending.has(resolved_key)) { continue; }
             pending.add(resolved_key);
             void parse_worker_pool.parse(doc).then((content) => {
                 pending.delete(resolved_key);
                 if (!content) { return; }
                 cache.set(id, { content_key, content });
-                resolved.add(resolved_key);
+                resolved.set(id, content_key);
                 setResolvedTick((tick) => tick + 1);
             });
         }

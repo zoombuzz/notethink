@@ -1,6 +1,17 @@
 # Todo [](?nt_view=kanban)
 
 
+### fix notethink's `useWorkerParsedDocs` so a doc whose text returns to an earli... [](?id=delegated-notegit-video-core-take-1&received_from=coordinator:notegit&sent=20261126T091014Z-94a3e7&status=doing)
+
+Asked for by notegit, which embeds the notethink webview and needs this fix before its own story can run.
+
++ decision 2026-11-26: released by the operator; build as filed and reply to notegit with the release commit
++ fixed in 0.4.60: `resolved` was a set of every (id, hash) ever parsed, so returning to an earlier hash was skipped; it now holds the latest hash per id, with a Jest case for text A, B, A
++ tasks
+  + [X] fix notethink's `useWorkerParsedDocs` so a doc whose text returns to an earlier hash after `releaseFolderDocContent` is parsed again (text A, then B, then A gives content), with a Jest case, and release it
+  + [ ] reply to notegit naming where the fix is live and how that was seen, or the step still needed to make it live
+
+
 ### Scroll the viewer only in answer to a user action [](?id=scroll-only-on-user-action&tokens_estimated=8&sent=go-20261124&status=code-review)
 
 With no text editor open and no story highlighted, the viewer sometimes scrolls itself back to the top a while after the user has scrolled down. Nothing the user did asked for that scroll. Moving someone's view is a trusted act: the viewer must scroll only when a user action calls for it, and we must be able to show which action caused each scroll.

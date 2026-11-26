@@ -1,23 +1,27 @@
 # Prod-ready Results
-# Version: 0.4.59
-# Date: 2026-11-24T16:38:42Z
-# Tree: HEAD 1c2491f plus the uncommitted batch (23 changed paths)
-# Stories: scroll-only-on-user-action doing -> code-review; playwright-webserver-start-timeouts doing -> code-review
-# Ship verdict: Ready to ship: /push-prod will move both stories to done.md
+# Version: 0.4.60
+# Date: 2026-11-26T09:21:00Z
+# Tree: HEAD fa4c0d7 plus the uncommitted batch (4 changed paths, plus the 3 reports)
+# Stories: delegated-notegit-video-core-take-1 doing -> doing (held)
+# Ship verdict: Gate green; story held at doing: its one open task, the reply to the delegating coordinator, is done only after the commit
 # ---
-Story intake | 2 at doing, every task ticked | move rehearsed, exit 0 for both
-Build | pass | webpack build, exit 0 | fresh
-Lint | pass | 21/21 | reused (green at 2026-11-24T16:36:23Z, tree unchanged)
-Project guards | none for this project
-Dependency audit | pass | no known vulnerabilities | fresh
-CODING_STANDARDS | pass | mechanical greps clean, inline pass clean | fresh
-Exposure | pass | public scan clean, prose and fixtures read | fresh
-Fleet fix check | not a fleet fix | playwright.config.ts gains a global setup that warms notethink's real-host web build cache only | fresh
-Jest | pass | 4204/4204 (187 files) | reused (green at 2026-11-24T16:36:49Z)
-Playwright | pass | 414/414, none flaky, none skipped | reused (green at 2026-11-24T16:36:01Z)
-Story-state advance | both doing -> code-review
-Version bump | 0.4.59
+Story intake | 1 at doing, 1 ordinary task open (the reply, performed after the commit) | move rehearsal exit 8 as expected
+Overseer inbox | no overseer review | skipped
+Build | ok (webpack, all 6 bundles) | fresh
+Lint | 0 errors, 2 pre-existing max-lines warnings | fresh
+Project guards | none for this project | skipped
+Dependency audit | no high or critical advisories | fresh
+CODING_STANDARDS | mechanical checks and inline pass clean | fresh
+Exposure | public: scan clean after fixes | fresh
+Fleet fix check | not a fleet fix: a one-hook cache fix inside notethink | judged
+Jest | 4205/4205 passed (187 files) | fresh
+Playwright | 414/414 passed | reused (green at 2026-11-26T09:15:10Z, app tree unchanged)
+Todo/Done | board format 0 findings | fresh
+Story-state advance | left in place (1 task open: the reply to the delegating coordinator) | held at doing
+Version bump | 0.4.60 | fresh
 # --- Fixed during review ---
-none
+Exposure: removed an estate hostname, an envelope id and a task id from the story's decision line in todo.md
+Board format: removed two blank lines that split the story's bullet list
 # --- Open ---
-none
+Flake named by the story agent, not seen this close: AudioCapture main-thread cost per chunk (load-sensitive Jest case)
+The story still carries coordinator-linked ids in its heading linetag and background bullets (received_from, sent, sender task id); the public-repo rule files such material on notegit's board, which the operator may want to decide

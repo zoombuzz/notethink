@@ -151,3 +151,23 @@ test('a doc that leaves the board and returns is parsed fresh, even if it was re
     await flush();
     expect(mocked_parse).toHaveBeenCalledTimes(2);
 });
+
+test('a doc whose text returns to an earlier hash after a release is parsed again', async () => {
+    const doc_a = textOnlyDoc('a', 'text a', 'hash-a');
+    const doc_b = textOnlyDoc('a', 'text b', 'hash-b');
+    const { result, rerender } = renderHook(({ docs }) => useWorkerParsedDocs(docs), { initialProps: { docs: { a: doc_a } as HashMapOf<Doc> } });
+    await flush();
+    rerender({ docs: { a: doc_a } });
+    releaseFolderDocContent('a', 'hash-a');
+    rerender({ docs: { a: doc_b } });
+    await flush();
+    rerender({ docs: { a: doc_b } });
+    expect(result.current?.a.content).toBeDefined();
+    releaseFolderDocContent('a', 'hash-b');
+    rerender({ docs: { a: textOnlyDoc('a', 'text a', 'hash-a') } });
+    await flush();
+    rerender({ docs: { a: textOnlyDoc('a', 'text a', 'hash-a') } });
+    expect(mocked_parse).toHaveBeenCalledTimes(3);
+    expect(mocked_parse).toHaveBeenLastCalledWith('text a');
+    expect(result.current?.a.content).toBeDefined();
+});

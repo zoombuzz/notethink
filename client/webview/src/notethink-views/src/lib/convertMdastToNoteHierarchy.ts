@@ -1,6 +1,6 @@
 import type { Root as MdastRoot } from "mdast";
 import { findLineTags, parseLineTags } from "./linetagops";
-import { DIVIDER_LINE, parseDividerLine } from "./dividerops";
+import { DIVIDER_LINE, STORY_HEADING_DEPTH, parseDividerLine } from "./dividerops";
 import { findFrontmatterNode, parseFrontmatterLinetags } from "./frontmatterops";
 import type { LineTag, MdastNode, NoteDivider, NoteProps, TextPosition } from "../types/NoteProps";
 
@@ -69,11 +69,35 @@ function headingIndexBefore(siblings: MdastNode[], index: number): number {
 }
 
 /**
+ * The depth of the stories a divider sits among: that of the nearest heading above it, lifted out of any
+ * story sections (headings deeper than a story's) to the story heading they belong to, or the first heading
+ * below when none is above. A divider is never read at section depth, so it ends the story above whatever
+ * sections that story holds.
+ */
+function dividerDepth(siblings: MdastNode[], index: number): number | undefined {
+    let above = headingIndexBefore(siblings, index);
+    if (above < 0) {
+        const below = siblings.findIndex((sibling, i) => i > index && sibling.type === 'heading');
+        return below >= 0 ? siblings[below].depth ?? 0 : undefined;
+    }
+    while ((siblings[above].depth ?? 0) > STORY_HEADING_DEPTH) {
+        let parent = -1;
+        for (let i = above - 1; i >= 0; i--) {
+            if (siblings[i].type === 'heading' && (siblings[i].depth ?? 0) < (siblings[above].depth ?? 0)) { parent = i; break; }
+        }
+        if (parent < 0) { break; }
+        above = parent;
+    }
+    return siblings[above].depth ?? 0;
+}
+
+/**
  * Compute end_body offset for a heading: the point where the heading's "section" ends.
  * Scans forward through siblings to find the next heading with depth <= this heading's depth, or a
- * divider line directly under this heading's own content (no heading between them), which ends it
- * unless the next heading after the divider is deeper (a story under an epic). A divider further down
- * ends only the heading nearest to it, so a trailing one never ends the file title or an epic.
+ * divider line read at this heading's depth or shallower-than-it (so a story and the sections inside it
+ * all end at one), unless the next heading after the divider is deeper (a story under an epic). A
+ * divider never ends a heading shallower than the stories around it, so a trailing one never ends the
+ * file title or an epic.
  */
 function computeHeadingEndBody(
     heading_index: number,
@@ -88,7 +112,7 @@ function computeHeadingEndBody(
         if (sibling.type === 'heading' && (sibling.depth ?? 0) <= heading_depth) {
             return sibling.position.start.offset;
         }
-        if (isDividerNode(sibling, text) && headingIndexBefore(siblings, i) === heading_index && !nextHeadingIsDeeper(siblings, i, heading_depth)) {
+        if (isDividerNode(sibling, text) && heading_depth >= (dividerDepth(siblings, i) ?? Infinity) && !nextHeadingIsDeeper(siblings, i, heading_depth)) {
             return sibling.position.start.offset;
         }
     }
@@ -96,18 +120,17 @@ function computeHeadingEndBody(
 }
 
 /**
- * Reads the divider a sibling paragraph is, among the stories around it: its depth is that of the nearest
- * heading above it, or of the first below when none is above. With no heading beside it, it is body text.
+ * Reads the divider a sibling paragraph is, among the stories around it: its depth is that of the story
+ * heading above it, or of the first heading below when none is above (see dividerDepth). With no heading
+ * beside it, it is body text.
  */
 function readDivider(siblings: MdastNode[], index: number, text: string, last_seq: number, line_index: number[]): NoteDivider | undefined {
-    const above = headingIndexBefore(siblings, index);
-    const below = siblings.findIndex((sibling, i) => i > index && sibling.type === 'heading');
-    const neighbour = above >= 0 ? siblings[above] : (below >= 0 ? siblings[below] : undefined);
-    if (!neighbour) { return undefined; }
+    const depth = dividerDepth(siblings, index);
+    if (depth === undefined) { return undefined; }
     const node = siblings[index];
     const start = makePosition(node.position.start.offset, text, line_index);
     const end = makePosition(node.position.end.offset, text, line_index);
-    return parseDividerLine(text.slice(node.position.start.offset, node.position.end.offset), start, end, last_seq, neighbour.depth ?? 0);
+    return parseDividerLine(text.slice(node.position.start.offset, node.position.end.offset), start, end, last_seq, depth);
 }
 
 /**

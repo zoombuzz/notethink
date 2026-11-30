@@ -29,13 +29,14 @@ describe('settingRows - the view pane', () => {
 
     /*
      * Rows band by HOME in chain order: the selected node's own band first (if it homes any rows), then
-     * each ancestor's, ending with root's ("All views"). kanban homes three rows of its own, then line's
+     * each ancestor's, ending with root's ("All views"). kanban homes four rows of its own, then line's
      * orientation/lineBreadth, then grouped's group axis/order/display, then root's.
      */
     it('bands a kanban board by home, kanban then line then grouped then root', () => {
         expect(keysFor('kanban')).toEqual([
             'cardRatio',
             'animateTransitions',
+            'dragReorder',
             'defaultCardType',
             'orientation',
             'lineBreadth',

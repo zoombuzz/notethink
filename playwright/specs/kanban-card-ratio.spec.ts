@@ -119,6 +119,50 @@ test.describe('Kanban card ratio', () => {
     });
 
     /*
+     * The options start at 1 : 0.6 and 1 : 0.8, shortest first, and a board nobody has set stands at 1 : 1.
+     * A shorter target is only worth offering if the body really clips at it, so the shortest is driven too.
+     */
+    test('the ratio options run from 1 : 0.6 upward and the default is 1 : 1', async ({ page }) => {
+        await page.setViewportSize({ width: 520, height: 800 });
+        await setupKanbanBoard(page, 'manual-expand.md');
+        await openKanbanSettings(page);
+        const options = await page.locator('[data-testid="setting-control-cardRatio"] option').evaluateAll(els => els.map(el => (el as HTMLOptionElement).value));
+        expect(options.slice(0, 4)).toEqual(['0.6', '0.8', '1', '1.2']);
+        expect(options.map(Number)).toEqual([...options.map(Number)].sort((a, b) => a - b));
+        await expect(page.locator('[data-testid="setting-control-cardRatio"]')).toHaveValue('1');
+        // nothing is saved, and the board's clipped body stands at the default
+        await expect(cardNamed(page, CLIPPED_CARD).getByRole('button', { name: /show more/i }).first()).toBeVisible();
+        await expect.poll(() => bodyRatioError(page, CLIPPED_CARD, 1)).toBeLessThan(RATIO_TOLERANCE);
+    });
+
+    test('in columns a body clips at 1 : 0.6 and at 1 : 0.8 of the card width', async ({ page }) => {
+        await page.setViewportSize({ width: 520, height: 800 });
+        await setupKanbanBoard(page, 'manual-expand.md');
+        await openKanbanSettings(page);
+        for (const ratio of [0.6, 0.8]) {
+            await page.selectOption('[data-testid="setting-control-cardRatio"]', `${ratio}`);
+            await expect(cardNamed(page, CLIPPED_CARD).getByRole('button', { name: /show more/i }).first()).toBeVisible();
+            await expect.poll(() => bodyRatioError(page, CLIPPED_CARD, ratio)).toBeLessThan(RATIO_TOLERANCE);
+        }
+    });
+
+    test('a ratio already saved keeps its value and is not replaced by the new default', async ({ page }) => {
+        await page.setViewportSize({ width: 520, height: 800 });
+        await page.goto('/playwright/harness/index.html');
+        await page.waitForSelector('[data-testid="NoteRenderer"]', { state: 'attached' });
+        await page.evaluate(() => {
+            const harness = window as unknown as { __nt_settings: { workspace: { views: Record<string, Record<string, unknown>> } }; __nt_publishSettings: () => void };
+            harness.__nt_settings.workspace.views.kanban = { ...harness.__nt_settings.workspace.views.kanban, cardRatio: 1.4 };
+            harness.__nt_publishSettings();
+        });
+        await setupKanbanBoard(page, 'manual-expand.md');
+        await openKanbanSettings(page);
+        await expect(page.locator('[data-testid="setting-control-cardRatio"]')).toHaveValue('1.4');
+        await expect(cardNamed(page, CLIPPED_CARD).getByRole('button', { name: /show more/i }).first()).toBeVisible();
+        await expect.poll(() => bodyRatioError(page, CLIPPED_CARD, 1.4)).toBeLessThan(RATIO_TOLERANCE);
+    });
+
+    /*
      * The point of the standard body height: a story whose long title and linetags spend height before its
      * body starts is not given less body for it. Both cards have more body than any target, so both clip,
      * and it is the card, not the body, that differs.

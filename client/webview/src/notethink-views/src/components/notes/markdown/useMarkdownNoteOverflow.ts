@@ -74,12 +74,14 @@ export interface MarkdownNoteOverflowState {
  * - is_top_level: only top-level notes clip; child notes report no overflow
  * - card_target_height: the whole-card height every card in this group is aiming at, when rows aim them
  * - body_target_height: the body height every card in this group clips at, when columns aim them
+ * - layout_key: changes whenever the body's content height can change without its box resizing
  */
 export function useMarkdownNoteOverflow(
     body_ref: React.RefObject<HTMLDivElement | null>,
     is_top_level: boolean,
     card_target_height?: number,
     body_target_height?: number,
+    layout_key?: string,
 ): MarkdownNoteOverflowState {
     const [overflow_state, setOverflowState] = useState<MarkdownNoteOverflowState>({ overflows: false, max_height: 0 });
     useEffect(() => {
@@ -103,6 +105,7 @@ export function useMarkdownNoteOverflow(
         observer.observe(el);
         check();
         return () => observer.disconnect();
-    }, [is_top_level, body_ref, card_target_height, body_target_height]);
+    // layout_key re-measures when a folded list item opens or closes, which resizes nothing while the body is clipped
+    }, [is_top_level, body_ref, card_target_height, body_target_height, layout_key]);
     return overflow_state;
 }

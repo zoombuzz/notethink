@@ -2974,7 +2974,7 @@ describe('AgentAnalyser coordinators', () => {
 		});
 
 		describe('board lines', () => {
-			const LINES_BOARD = '# Todo\n\n\n### Alpha [](?id=alpha&status=doing&sent=go-1)\n\n\n### Beta [](?id=beta)\n\n\n### Gamma [](?id=gamma)\n';
+			const LINES_BOARD = '# Todo\n\n\n### Alpha [](?id=alpha&status=doing)\n\n\n--- build target ---\n\n\n### Beta [](?id=beta)\n\n\n### Gamma [](?id=gamma)\n';
 			const READY_PATH = '/home/test/.local/share/thinkersync/coordinator/ws/ready.json';
 
 			async function boardLinesPosted(context = mockContext()): Promise<{ posted: Array<Record<string, unknown>>; analyser: AgentAnalyser }> {
@@ -2995,6 +2995,22 @@ describe('AgentAnalyser coordinators', () => {
 				expect((posted[posted.length - 1].activity as { coordinators: unknown[] }).coordinators).toEqual([]);
 			});
 
+			it('carry no build_after for a board whose file has no build target line, however its stories are tagged', async () => {
+				wireCoordinatorFiles(undefined);
+				wireBoard('# Todo\n\n\n### Alpha [](?id=alpha&status=doing&sent=go-1)\n\n\n### Beta [](?id=beta)\n');
+				const { posted } = await boardLinesPosted();
+				const lines = lastLines(posted) as Array<Record<string, unknown>>;
+				expect(lines).toHaveLength(1);
+				expect(lines[0]).not.toHaveProperty('build_after');
+				expect(lines[0]).toMatchObject({ story_ids: ['alpha', 'beta'], ship_after: 0 });
+			});
+
+			it('report the written line where the file has it, whatever sent tags the stories carry', async () => {
+				wireCoordinatorFiles(undefined);
+				wireBoard('# Todo\n\n\n### Alpha [](?id=alpha&sent=go-1)\n\n\n### Beta [](?id=beta&sent=go-2)\n\n\n--- build target ---\n\n\n### Gamma [](?id=gamma)\n');
+				expect(lastLines((await boardLinesPosted()).posted)).toEqual([expect.objectContaining({ build_after: 2 })]);
+			});
+
 			it('give a board\'s path and facts for moving its build line, read now, and nothing for a board it does not hold', async () => {
 				wireCoordinatorFiles(undefined);
 				wireBoard(LINES_BOARD, { [READY_PATH]: JSON.stringify({ stories: ['alpha'] }) });
@@ -3009,14 +3025,14 @@ describe('AgentAnalyser coordinators', () => {
 				wireCoordinatorFiles(undefined);
 				wireBoard(LINES_BOARD, { [READY_PATH]: JSON.stringify({ stories: ['alpha', 'beta'] }) });
 				const { posted } = await boardLinesPosted();
-				expect(lastLines(posted)).toEqual([expect.objectContaining({ build_after: 2, ship_after: 2 })]);
+				expect(lastLines(posted)).toEqual([expect.objectContaining({ build_after: 1, ship_after: 2 })]);
 			});
 
 			describe('read from the coordinator files and git', () => {
 				const MARKER = 'b'.repeat(40);
 				const UPSTREAM = 'c'.repeat(40);
 				const BRANCH = { name: 'staging', commit: 'a'.repeat(40), upstream: { remote: 'origin', name: 'staging' } };
-				const BOARD = '# Todo\n\n\n### Alpha [](?id=alpha&sent=go-1)\n\n\n### Beta [](?id=beta&status=doing)\n\n\n### Gamma [](?id=gamma&status=doing)\n';
+				const BOARD = '# Todo\n\n\n### Alpha [](?id=alpha)\n\n\n### Beta [](?id=beta&status=doing)\n\n\n### Gamma [](?id=gamma&status=doing)\n';
 				const ready = (stories: string[]): string => JSON.stringify({ sha: MARKER, stories });
 
 				// the repository the board sits in, with this branch state, then the board itself
@@ -3026,24 +3042,18 @@ describe('AgentAnalyser coordinators', () => {
 					wireBoard(board);
 				}
 
-				it('put the solid line on the story the ledger shows in flight, and leave a later story at doing out', async () => {
+				it('floor the build target line below the story the ledger shows in flight, and not for a later story at doing', async () => {
 					wireWith({ 'coordinator/ws/story-assignments.jsonl': `${JSON.stringify({ ts: FRESH, story: 'beta', event: 'dispatched' })}\n` }, BRANCH);
-					expect(lastLines((await boardLinesPosted()).posted)).toEqual([expect.objectContaining({ build_after: 2 })]);
+					const [entry] = lastLines((await boardLinesPosted()).posted) as Array<Record<string, unknown>>;
+					expect(entry).toMatchObject({ floor_after: 2, ship_after: 0 });
+					expect(entry).not.toHaveProperty('build_after');
 				});
 
-				it('leave a story at doing that is neither sent, delegated nor in flight off the solid line', async () => {
+				it('put no floor on a story at doing that is not in flight, and write no line of its own', async () => {
 					wireWith({}, BRANCH);
-					expect(lastLines((await boardLinesPosted()).posted)).toEqual([expect.objectContaining({ build_after: 1 })]);
-				});
-
-				it('park a story an open question of the coordinator names, and a sent story whose coord tag leaves out its machine', async () => {
-					wireWith({ 'coordinator/ws/waiting.json': `{"at":"${FRESH}","questions":["which way for alpha?"]}` }, BRANCH);
-					expect(lastLines((await boardLinesPosted()).posted)).toEqual([expect.objectContaining({ build_after: 0 })]);
-					const placed = BOARD.replace('sent=go-1', 'sent=go-1&coord=host-b');
-					wireWith({ 'coordinator-homes.json': '{"ws":"host-a"}' }, BRANCH, [], placed);
-					expect(lastLines((await boardLinesPosted()).posted)).toEqual([expect.objectContaining({ build_after: 0 })]);
-					wireWith({ 'coordinator-homes.json': '{"ws":"host-b"}' }, BRANCH, [], placed);
-					expect(lastLines((await boardLinesPosted()).posted)).toEqual([expect.objectContaining({ build_after: 1 })]);
+					const [entry] = lastLines((await boardLinesPosted()).posted) as Array<Record<string, unknown>>;
+					expect(entry).toMatchObject({ floor_after: 0, ship_after: 0 });
+					expect(entry).not.toHaveProperty('build_after');
 				});
 
 				it('count a ready marker whose commit is still unpushed, with the branch ahead of its upstream', async () => {
@@ -3070,7 +3080,7 @@ describe('AgentAnalyser coordinators', () => {
 					wireWith({ 'coordinator/ws/ready.json': ready(['beta']), 'coordinator/ws/story-assignments.jsonl': `${JSON.stringify({ ts: FRESH, story: 'beta', event: 'dispatched' })}\n` }, { ...BRANCH, ahead: 0 });
 					const { posted } = await boardLinesPosted();
 					const scanned = lastLines(posted);
-					expect(scanned).toEqual([expect.objectContaining({ build_after: 2, ship_after: 0 })]);
+					expect(scanned).toEqual([expect.objectContaining({ floor_after: 2, ship_after: 0 })]);
 					const watcher = (vscode.workspace.createFileSystemWatcher as jest.Mock).mock.calls
 						.map((call, index) => ({ glob: call[0], result: (vscode.workspace.createFileSystemWatcher as jest.Mock).mock.results[index].value }))
 						.find(entry => entry.glob === '**/docstech/users/*/todo.md');
@@ -3078,15 +3088,15 @@ describe('AgentAnalyser coordinators', () => {
 					watcher!.result.onDidChange.mock.calls[0][0]();
 					await jest.advanceTimersByTimeAsync(500);
 					await settle();
-					expect(lastLines(posted)).toEqual([expect.objectContaining({ build_after: 2, ship_after: 0, story_ids: ['alpha', 'beta', 'gamma', 'delta'] })]);
+					expect(lastLines(posted)).toEqual([expect.objectContaining({ floor_after: 2, ship_after: 0, story_ids: ['alpha', 'beta', 'gamma', 'delta'] })]);
 				});
 			});
 
 			it('fall back to the review statuses when the ready file is missing or malformed', async () => {
 				wireCoordinatorFiles(undefined);
-				wireBoard(LINES_BOARD, { [READY_PATH]: '{not json' });
+				wireBoard(LINES_BOARD.replace('status=doing', 'status=code-review'), { [READY_PATH]: '{not json' });
 				const { posted } = await boardLinesPosted();
-				expect(lastLines(posted)).toEqual([expect.objectContaining({ build_after: 1, ship_after: 0 })]);
+				expect(lastLines(posted)).toEqual([expect.objectContaining({ build_after: 1, ship_after: 1 })]);
 			});
 
 			it('are still posted when the host has no agent home, beside the unavailable state', async () => {
@@ -3131,7 +3141,7 @@ describe('AgentAnalyser coordinators', () => {
 					.map((call, index) => ({ glob: call[0], result: (vscode.workspace.createFileSystemWatcher as jest.Mock).mock.results[index].value }))
 					.filter(entry => entry.glob === '**/docstech/users/*/todo.md');
 				expect(board_watchers).toHaveLength(1);
-				wireBoard('# Todo\n\n\n### Alpha [](?id=alpha&status=doing&sent=go-1)\n\n\n### Beta [](?id=beta&sent=go-2)\n\n\n### Gamma [](?id=gamma)\n');
+				wireBoard('# Todo\n\n\n### Alpha [](?id=alpha&status=doing)\n\n\n### Beta [](?id=beta)\n\n\n--- build target ---\n\n\n### Gamma [](?id=gamma)\n');
 				board_watchers[0].result.onDidChange.mock.calls[0][0]();
 				await jest.advanceTimersByTimeAsync(500);
 				await settle();

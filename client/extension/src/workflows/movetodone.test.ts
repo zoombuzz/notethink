@@ -117,6 +117,24 @@ describe('move-to-done.mjs', () => {
         expect(result.stderr).toContain('matches 2 stories');
     });
 
+    it('keeps a fenced heading and a fenced divider inside the story it moves, tilde fences included', () => {
+        fs.writeFileSync(path.join(dir, 'todo.md'), ['# Todo', '', '', '### Fenced [](?status=testing)', '', '```md', '### not a story', '--- build target ---', '```', '', '~~~', '### also code', '~~~', '', '+ [X] t', '', '', '### After', '', '+ [X] a', ''].join('\n'));
+        expect(run(['fenced', '--dir', dir]).code).toBe(0);
+        expect(read('done.md')).toContain('### also code\n~~~\n\n+ [X] t\n');
+        expect(read('todo.md')).toBe('# Todo\n\n\n### After\n\n+ [X] a\n');
+    });
+
+    it('does not take a fenced heading for the story asked for', () => {
+        fs.writeFileSync(path.join(dir, 'todo.md'), ['# Todo', '', '', '### Host', '', '```', '### Ghost', '```', '', '+ [X] t', ''].join('\n'));
+        expect(run(['Ghost', '--dir', dir]).code).toBe(1);
+    });
+
+    it('runs an unclosed fence to the end of the file as part of the story', () => {
+        fs.writeFileSync(path.join(dir, 'todo.md'), ['# Todo', '', '', '### Open fence', '', '```', '### swallowed', '', '+ [X] t', ''].join('\n'));
+        expect(run(['open-fence', '--dir', dir]).code).toBe(0);
+        expect(read('done.md')).toContain('### swallowed');
+    });
+
     it('leaves a divider line where it is when it moves the story above it', () => {
         const todo = ['# Todo', '', '', '### First [](?status=code-review)', '', '+ [X] a', '', '', '--- build target --- [](?nt_divider=build-target)', '', '', '### Second', '', '+ [X] b', ''].join('\n');
         fs.writeFileSync(path.join(dir, 'todo.md'), todo);

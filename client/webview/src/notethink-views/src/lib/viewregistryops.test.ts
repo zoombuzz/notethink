@@ -234,7 +234,7 @@ describe('per-node setting counts', () => {
         // groupBy, groupDisplay and groupOrder all home at grouped, shared by every grouped descendant
         expect(nodeSettingCount('grouped')).toBe(3);
         expect(nodeSettingCount('line')).toBe(2);
-        expect(nodeSettingCount('kanban')).toBe(3);
+        expect(nodeSettingCount('kanban')).toBe(4);
         expect(nodeSettingCount('document')).toBe(0);
         // the card tree is counted by the same table, since a home names whichever tree it belongs to
         expect(nodeSettingCount('allcards')).toBe(4);
@@ -248,7 +248,7 @@ describe('per-node setting counts', () => {
 
     it('names the keys a node owns in declaration order', () => {
         expect(settingKeysForNode('grouped')).toEqual(['groupBy', 'groupDisplay', 'groupOrder']);
-        expect(settingKeysForNode('kanban')).toEqual(['cardRatio', 'animateTransitions', 'defaultCardType']);
+        expect(settingKeysForNode('kanban')).toEqual(['cardRatio', 'animateTransitions', 'dragReorder', 'defaultCardType']);
         expect(settingKeysForNode('line')).toEqual(['orientation', 'lineBreadth']);
         expect(settingKeysForNode('global')).toEqual(['watchUnopenedFilesInViewer', 'openNewEditorIfNoneOpen']);
     });

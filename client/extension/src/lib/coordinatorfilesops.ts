@@ -169,17 +169,6 @@ export function parseAssignmentStories(text: string): string[] {
     return listed.length > 1 ? listed : [story];
 }
 
-/** the question texts an open questions file lists, trimmed, empty when the file is malformed or lists none */
-export function parseWaitingQuestions(text: string): string[] {
-    let parsed: unknown;
-    try { parsed = JSON.parse(text); }
-    catch { return []; }
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) { return []; }
-    const questions = (parsed as { questions?: unknown }).questions;
-    if (!Array.isArray(questions)) { return []; }
-    return questions.map(question => (typeof question === 'string' ? question.trim() : '')).filter(question => question.length > 0);
-}
-
 /** the open questions file: whether it lists any, and when it was written */
 export function parseWaitingFile(text: string): { waiting: boolean; at?: string } {
     let parsed: unknown;

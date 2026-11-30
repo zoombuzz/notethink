@@ -13,7 +13,6 @@ import {
     parseResumeFile,
     parseSessionLedger,
     parseWaitingFile,
-    parseWaitingQuestions,
 } from './coordinatorfilesops';
 
 function lines(...objects: unknown[]): string {
@@ -245,18 +244,6 @@ describe('parseAssignmentStories', () => {
         expect(parseAssignmentStories('')).toEqual([]);
         expect(parseAssignmentStories('garbage')).toEqual([]);
         expect(parseAssignmentStories(`${lines({ story: 'alpha' })}{"story":"be`)).toEqual(['alpha']);
-    });
-});
-
-describe('parseWaitingQuestions', () => {
-    it('lists the trimmed question texts and skips anything that is not text', () => {
-        expect(parseWaitingQuestions('{"at":"2026-11-18T09:00:00Z","questions":[" which one? ","",3,"two"]}')).toEqual(['which one?', 'two']);
-    });
-
-    it('is empty for a malformed file, a non-object and a file with no list', () => {
-        expect(parseWaitingQuestions('{nope')).toEqual([]);
-        expect(parseWaitingQuestions('[]')).toEqual([]);
-        expect(parseWaitingQuestions('{"questions":"which"}')).toEqual([]);
     });
 });
 

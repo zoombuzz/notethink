@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import KanbanView from './KanbanView';
 import GenericNoteAttributes from '../notes/GenericNoteAttributes';
 import { FIRST_LEVEL_FOLDER_KEY } from '../../lib/axisops';
@@ -646,6 +646,11 @@ function notesBySeq(notes: Array<NoteProps>): Array<NoteProps> {
     return out;
 }
 
+// the drag writes ordering linetags under this setting, which is what the cases below pin; file order has its own describe
+function makeLinetagsViewProps(overrides: Partial<ViewProps> = {}): ViewProps {
+    return makeViewProps({ display_options: { settings: { dragReorder: 'linetags' } }, ...overrides });
+}
+
 describe('KanbanView dragEndHandler', () => {
 
     beforeEach(() => {
@@ -672,7 +677,7 @@ describe('KanbanView dragEndHandler', () => {
             },
         });
         const post_message = jest.fn();
-        const props = makeViewProps({
+        const props = makeLinetagsViewProps({
             notes: notesBySeq([doing_a, done_b]),
             notes_within_parent_context: [doing_a, done_b],
             handlers: {
@@ -725,7 +730,7 @@ describe('KanbanView dragEndHandler', () => {
             },
         });
         const post_message = jest.fn();
-        const props = makeViewProps({
+        const props = makeLinetagsViewProps({
             notes: notesBySeq([doing_a, done_a]),
             notes_within_parent_context: [doing_a, done_a],
             handlers: {
@@ -768,7 +773,7 @@ describe('KanbanView dragEndHandler', () => {
             { doc_path: '/repo/file-b.md', changes: [{ from: 200, insert: 'nt_kanban_ordering_weight=2&' }] },
         ];
         const post_message = jest.fn();
-        const props = makeViewProps({
+        const props = makeLinetagsViewProps({
             notes: notesBySeq([doing_a]),
             notes_within_parent_context: [doing_a],
             handlers: {
@@ -838,7 +843,7 @@ describe('KanbanView dragEndHandler', () => {
             },
         });
         const post_message = jest.fn();
-        const props = makeViewProps({
+        const props = makeLinetagsViewProps({
             notes: notesBySeq([doing_a, done_a_existing, done_b_existing]),
             notes_within_parent_context: [doing_a, done_a_existing, done_b_existing],
             handlers: {
@@ -912,7 +917,7 @@ describe('KanbanView dragEndHandler', () => {
             },
         });
         const post_message = jest.fn();
-        const props = makeViewProps({
+        const props = makeLinetagsViewProps({
             notes: notesBySeq([doing_a, doing_b_high, doing_b_low]),
             notes_within_parent_context: [doing_a, doing_b_high, doing_b_low],
             handlers: {
@@ -956,7 +961,7 @@ describe('KanbanView dragEndHandler', () => {
             },
         });
         const post_message = jest.fn();
-        const props = makeViewProps({
+        const props = makeLinetagsViewProps({
             notes: notesBySeq([doing_locked]),
             notes_within_parent_context: [doing_locked],
             handlers: {
@@ -993,7 +998,7 @@ describe('KanbanView drag start does not move the caret', () => {
             origin: makeOrigin({ doc_id: 'doc-a', doc_path: '/repo/file-a.md' }),
         });
         const post_message = jest.fn();
-        const props = makeViewProps({
+        const props = makeLinetagsViewProps({
             doc_path: '/repo/file-b.md',
             notes: notesBySeq([dragged]),
             notes_within_parent_context: [dragged],
@@ -1025,7 +1030,7 @@ describe('KanbanView drag start does not move the caret', () => {
             },
         });
         const post_message = jest.fn();
-        const props = makeViewProps({
+        const props = makeLinetagsViewProps({
             doc_path: '/repo/file-b.md',
             notes: notesBySeq([dragged]),
             notes_within_parent_context: [dragged],
@@ -1044,6 +1049,114 @@ describe('KanbanView drag start does not move the caret', () => {
         for (const call of post_message.mock.calls) {
             expect(['revealRange', 'selectRange']).not.toContain(call[0].type);
         }
+    });
+});
+
+describe('KanbanView dragEndHandler under file order', () => {
+    const status = (seq: number, value: string): NonNullable<NoteProps['linetags']> => ({
+        status: { key: 'status', value, note_seq: seq, key_offset: 0, value_offset: 0, linktext_offset: 0 },
+    });
+    // a story at a given offset in a file, headed `### <title>` so its id is the title's slug
+    const story = (seq: number, title: string, offset: number, value: string, origin?: NoteOrigin): NoteProps => makeNote({
+        seq,
+        stable_id: `s${seq}`,
+        headline_raw: title,
+        position: { start: { offset, line: seq }, end: { offset: offset + 10, line: seq }, end_body: { offset: offset + 30, line: seq } },
+        origin,
+        linetags: status(seq, value),
+    });
+    const render_board = (notes: NoteProps[], post_message: jest.Mock): void => {
+        render(<KanbanView {...makeViewProps({
+            notes: notesBySeq(notes),
+            notes_within_parent_context: notes,
+            handlers: { setViewManagedState: jest.fn(), deleteViewFromManagedState: jest.fn(), revertAllViewsToDefaultState: jest.fn(), postMessage: post_message },
+        })} />);
+    };
+
+    beforeEach(() => {
+        captured_dnd.onDragStart = undefined;
+        captured_dnd.onDragEnd = undefined;
+    });
+
+    it('is the default: a drop within a group posts the story move, never an ordering weight', () => {
+        const a = story(1, 'Alpha', 100, 'doing');
+        const b = story(2, 'Beta', 200, 'doing');
+        const c = story(3, 'Gamma', 300, 'doing');
+        const post_message = jest.fn();
+        render_board([a, b, c], post_message);
+        // alpha dropped at the bottom of the doing group
+        captured_dnd.onDragEnd!({ draggableId: 's1', destination: { droppableId: '0', index: 2 } }, {});
+        expect(post_message).toHaveBeenCalledTimes(1);
+        expect(post_message.mock.calls[0][0]).toEqual({
+            type: 'storyMove',
+            docPath: undefined,
+            story: { id: 'alpha', offset: 100 },
+            above: { id: 'gamma', offset: 300 },
+            group_changed: false,
+            field_changes: [],
+        });
+    });
+
+    it('names the cards either side of the drop and nothing else', () => {
+        const a = story(1, 'Alpha', 100, 'doing');
+        const b = story(2, 'Beta', 200, 'doing');
+        const c = story(3, 'Gamma', 300, 'doing');
+        const post_message = jest.fn();
+        render_board([a, b, c], post_message);
+        captured_dnd.onDragEnd!({ draggableId: 's3', destination: { droppableId: '0', index: 0 } }, {});
+        const msg = post_message.mock.calls[0][0];
+        expect(msg.below).toEqual({ id: 'alpha', offset: 100 });
+        expect(msg.above).toBeUndefined();
+        expect(JSON.stringify(msg)).not.toContain('ordering_weight');
+    });
+
+    it('writes the new group linetag in the same request when the card changes group', () => {
+        const a = story(1, 'Alpha', 100, 'doing');
+        const d = story(2, 'Delta', 200, 'done');
+        const post_message = jest.fn();
+        render_board([a, d], post_message);
+        captured_dnd.onDragEnd!({ draggableId: 's1', destination: { droppableId: '1', index: 1 } }, {});
+        expect(post_message).toHaveBeenCalledTimes(1);
+        const msg = post_message.mock.calls[0][0];
+        expect(msg.type).toBe('storyMove');
+        expect(msg.group_changed).toBe(true);
+        expect(msg.above).toEqual({ id: 'delta', offset: 200 });
+        expect(msg.field_changes.some((c: { insert: string }) => c.insert.includes('done'))).toBe(true);
+    });
+
+    it('posts nothing for a drop that leaves the story where it is among its own file\'s cards', () => {
+        const a = story(1, 'Alpha', 100, 'doing');
+        const b = story(2, 'Beta', 200, 'doing');
+        const post_message = jest.fn();
+        render_board([a, b], post_message);
+        captured_dnd.onDragEnd!({ draggableId: 's1', destination: { droppableId: '0', index: 0 } }, {});
+        expect(post_message).not.toHaveBeenCalled();
+    });
+
+    it('takes neighbours from the dragged card\'s own file only, in a group of two files', () => {
+        const origin_a = makeOrigin({ doc_id: 'doc-a', doc_path: '/repo/file-a.md' });
+        const origin_b = makeOrigin({ doc_id: 'doc-b', doc_path: '/repo/file-b.md' });
+        const a1 = story(1, 'Alpha', 100, 'doing', origin_a);
+        const b1 = story(2, 'Bravo', 100, 'doing', origin_b);
+        const a2 = story(3, 'Alpha two', 200, 'doing', origin_a);
+        const b2 = story(4, 'Bravo two', 200, 'doing', origin_b);
+        const post_message = jest.fn();
+        render_board([a1, b1, a2, b2], post_message);
+        // the group reads alpha, bravo, alpha two, bravo two; alpha dropped between alpha two and bravo two
+        captured_dnd.onDragEnd!({ draggableId: 's1', destination: { droppableId: '0', index: 2 } }, {});
+        const msg = post_message.mock.calls[0][0];
+        expect(msg.docPath).toBe('/repo/file-a.md');
+        expect(msg.above).toEqual({ id: 'alpha-two', offset: 200 });
+        expect(msg.below).toBeUndefined();
+    });
+
+    it('shows the host\'s refusal as a notice', async () => {
+        const a = story(1, 'Alpha', 100, 'doing');
+        const post_message = jest.fn();
+        render_board([a], post_message);
+        expect(screen.queryByTestId('story-move-notice')).toBeNull();
+        await act(async () => { window.postMessage({ type: 'storyMoveResult', doc_path: '/x.md', code: 'stale', ok: false }, '*'); });
+        expect(await screen.findByTestId('story-move-notice')).toHaveTextContent('nothing was moved');
     });
 });
 

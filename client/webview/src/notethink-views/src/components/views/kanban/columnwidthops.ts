@@ -11,10 +11,10 @@
  * Nothing here reads the DOM, which is what keeps the drag arithmetic and the fill rule testable.
  */
 
-// the ratios the drawer offers, height over width; the band that reads well is 1.2 to 1.5
-export const CARD_RATIOS = [1, 1.2, 1.4, 1.6, 2, 2.5, 3];
+// the ratios the drawer offers, shortest first, height over width
+export const CARD_RATIOS = [0.6, 0.8, 1, 1.2, 1.4, 1.6, 2, 2.5, 3];
 
-export const DEFAULT_CARD_RATIO = 1.4;
+export const DEFAULT_CARD_RATIO = 1;
 
 // the breadth a group starts at, measured from the layout it replaced: 3 groups on a 760px board, 7 on 1590px
 export const DEFAULT_LINE_BREADTH = 220;

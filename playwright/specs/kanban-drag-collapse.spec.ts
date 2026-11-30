@@ -4,6 +4,7 @@ import { fixtureText } from '../helpers/fixtures';
 import { injectMultipleDocsFromFixtures, selectFolderMode } from '../helpers/inject-multi-docs';
 import { pointerDrag } from '../helpers/pointer-drag';
 import { sendCommand } from '../helpers/send-command';
+import { findStoryMove } from '../helpers/drag-reorder';
 import { getCapturedMessages, clearCapturedMessages } from '../helpers/capture-messages';
 import { parse } from '../helpers/parse-markdown';
 
@@ -69,7 +70,8 @@ function changesForDoc(edit: Record<string, unknown> | undefined, doc_path: stri
     const by_doc = edit.changes_by_doc as Record<string, Array<{ from: number; to?: number; insert: string }>> | undefined;
     if (by_doc) { return by_doc[doc_path] || []; }
     const dp = edit.docPath as string | undefined;
-    if (dp === undefined || dp === doc_path) { return (edit.changes as Array<{ from: number; to?: number; insert: string }>) || []; }
+    // a story move carries the group's linetag edits as `field_changes`, an editText as `changes`
+    if (dp === undefined || dp === doc_path) { return ((edit.field_changes ?? edit.changes) as Array<{ from: number; to?: number; insert: string }>) || []; }
     return [];
 }
 
@@ -175,10 +177,10 @@ test.describe('kanban drag collapse repro', () => {
             const handle = doing.locator('[data-rfd-drag-handle-draggable-id]').filter({ hasText: 'Alpha Task Two' }).first();
             await pointerDrag(page, handle, done, REPRO_DRAG_SETTLE);
             const msgs = await getCapturedMessages(page);
-            const edit = msgs.find((m) => m.type === 'editText') as Record<string, unknown> | undefined;
-            // every drag, even after a passive card glide, must register with dnd and post an edit
-            expect(edit, `cycle ${cycle} drag must post editText`).toBeDefined();
-            const changesA = changesForDoc(edit, PATH_A);
+            const move = findStoryMove(msgs) as Record<string, unknown> | undefined;
+            // every drag, even after a passive card glide, must register with dnd and post a story move
+            expect(move, `cycle ${cycle} drag must post storyMove`).toBeDefined();
+            const changesA = changesForDoc(move, PATH_A);
             const newA = applyChangesToText(A0, changesA);
             // reconcile: extension echoes the written doc (card in done), then undo reverts the file (card glides back)
             await reinjectDoc(page, idA, PATH_A, REL_A, newA);

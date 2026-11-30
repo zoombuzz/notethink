@@ -4,7 +4,7 @@
   "author": "NoteThink",
   "publisher": "NoteThink",
   "description": "%description%",
-  "version": "0.4.62",
+  "version": "0.4.63",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
   "homepage": "https://www.notethink.com",
@@ -320,7 +320,7 @@
             "scope": "window",
             "minimum": 0.5,
             "maximum": 4,
-            "default": 1.4,
+            "default": 1,
             "description": "%config.settings.view.specific.kanban.cardRatio.description%"
           },
           "notethink.settings.view.specific.kanban.animateTransitions": {
@@ -328,6 +328,16 @@
             "scope": "window",
             "default": true,
             "description": "%config.settings.view.specific.kanban.animateTransitions.description%"
+          },
+          "notethink.settings.view.specific.kanban.dragReorder": {
+            "type": "string",
+            "scope": "window",
+            "enum": [
+              "fileOrder",
+              "linetags"
+            ],
+            "default": "fileOrder",
+            "description": "%config.settings.view.specific.kanban.dragReorder.description%"
           },
           "notethink.settings.view.specific.kanban.defaultCardType": {
             "type": "string",

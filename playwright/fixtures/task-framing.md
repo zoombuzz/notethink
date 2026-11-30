@@ -41,6 +41,20 @@
       + show the chat thinking
       + write words consistent with the story updates
     + in several parallel sessions
++ [X] finished preparation step 1, a plain done task
++ [X] finished preparation step 2, a plain done task
++ [X] finished preparation step 3, a plain done task
++ [X] finished preparation step 4, a plain done task
++ [X] finished preparation step 5, a plain done task
++ [X] finished preparation step 6, a plain done task
++ [X] finished preparation step 7, a plain done task
++ [X] finished preparation step 8, a plain done task
++ [X] finished preparation step 9, a plain done task
++ [X] finished preparation step 10, a plain done task
++ [X] finished preparation step 11, a plain done task
++ [X] finished preparation step 12, a plain done task
++ [X] finished preparation step 13, a plain done task
++ [X] finished preparation step 14, a plain done task
 + [ ] work up ideas for simpler, shorter videos
   + chats
     + single web-based chats
@@ -52,6 +66,16 @@
     + tracking the status of each task
 + [ ] link to the demo
 + record the video
++ a later plain note 1, so the task has body below it to scroll against
++ a later plain note 2, so the task has body below it to scroll against
++ a later plain note 3, so the task has body below it to scroll against
++ a later plain note 4, so the task has body below it to scroll against
++ a later plain note 5, so the task has body below it to scroll against
++ a later plain note 6, so the task has body below it to scroll against
++ a later plain note 7, so the task has body below it to scroll against
++ a later plain note 8, so the task has body below it to scroll against
++ a later plain note 9, so the task has body below it to scroll against
++ a later plain note 10, so the task has body below it to scroll against
 
 ### Short Story [](?status=backlog)
 

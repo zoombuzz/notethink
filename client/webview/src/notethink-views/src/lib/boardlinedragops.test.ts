@@ -1,4 +1,4 @@
-import { boardLineFailureMessage, buildConfirmMessage, buildConfirmTitle, gapCentres, nearestGap, stepGap, type AxisSpan } from './boardlinedragops';
+import { boardLineFailureMessage, buildConfirmMessage, buildConfirmTitle, buildMovedMessage, storyAboveDrop, gapCentres, nearestGap, stepGap, type AxisSpan } from './boardlinedragops';
 
 const GAPS = [{ slot: 1, after: 1 }, { slot: 2, after: 2 }, { slot: 3, after: 3 }];
 
@@ -59,22 +59,28 @@ describe('stepGap', () => {
 });
 
 describe('the confirmation words', () => {
-    it('says how many stories will be built, in the singular and plural, and when none will', () => {
-        expect(buildConfirmTitle()).toBe('Move the build line');
-        expect(buildConfirmMessage(1, [])).toBe('1 story will be built.');
-        expect(buildConfirmMessage(3, [])).toBe('3 stories will be built.');
-        expect(buildConfirmMessage(0, [])).toBe('No story will be built.');
+    it('asks to include the story above the drop, or to put the line at the top', () => {
+        expect(buildConfirmTitle()).toBe('Move the build target line');
+        expect(buildConfirmMessage('Alpha')).toBe('Move the build target line to include Alpha in the next build?');
+        expect(buildConfirmMessage(undefined)).toBe('Move the build target line to the top of the board, so that nothing is in the next build?');
     });
 
-    it('names each parked story it leaves out', () => {
-        expect(buildConfirmMessage(2, ['Alpha', 'Beta'])).toContain('Alpha, Beta');
-        expect(buildConfirmMessage(2, ['Alpha'])).toMatch(/^2 stories will be built\. /);
+    it('says where the line has been drawn, naming the story as text', () => {
+        expect(buildMovedMessage('<b>Beta</b>')).toBe('The build target line has been moved to include <b>Beta</b> in the next build.');
+        expect(buildMovedMessage(undefined)).toBe('The build target line is at the top of the board, so nothing is in the next build.');
+    });
+
+    it('names the story directly above a drop, falling back to its id, and none at the top', () => {
+        const board = { story_ids: ['a', 'b'], story_titles: ['Alpha'] };
+        expect(storyAboveDrop(board, 0)).toBeUndefined();
+        expect(storyAboveDrop(board, 1)).toBe('Alpha');
+        expect(storyAboveDrop(board, 2)).toBe('b');
     });
 
     it('words a failed move, and the unsaved case', () => {
         expect(boardLineFailureMessage('above_floor')).toContain('cannot go above');
         expect(boardLineFailureMessage('unknown_board')).toContain('no longer listed');
         expect(boardLineFailureMessage('moved_unsaved')).toContain('unsaved');
-        expect(boardLineFailureMessage('write_failed')).toBe('The build line could not be moved.');
+        expect(boardLineFailureMessage('write_failed')).toBe('The build target line could not be moved.');
     });
 });

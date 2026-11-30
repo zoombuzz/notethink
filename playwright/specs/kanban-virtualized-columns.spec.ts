@@ -3,6 +3,7 @@ import { injectDocsFromFixture } from '../helpers/inject-docs';
 import { fixtureOffsetOf } from '../helpers/fixtures';
 import { simulateSelectionChanged } from '../helpers/simulate-selection';
 import { pointerDrag } from '../helpers/pointer-drag';
+import { dragChangesOf, findStoryMove } from '../helpers/drag-reorder';
 import { getCapturedMessages, clearCapturedMessages } from '../helpers/capture-messages';
 
 // outline-offset (6px) + outline width (2px) of ViewRenderer.module.scss's .focused ring, outside getBoundingClientRect
@@ -183,8 +184,9 @@ test.describe('Kanban virtualized columns', () => {
         await pointerDrag(page, handle, done_column);
 
         const messages = await getCapturedMessages(page);
-        const edit_msg = messages.find((m) => m.type === 'editText');
-        expect(edit_msg, 'pointer drag of an off-screen-origin card did not produce an editText').toBeDefined();
+        const move_msg = findStoryMove(messages);
+        expect(move_msg, 'pointer drag of an off-screen-origin card did not produce a storyMove').toBeDefined();
+        expect(move_msg!.group_changed).toBe(true);
 
         await expect(done_column.getByRole('heading', { name: 'Backlog Task 40' })).toBeVisible({ timeout: 3000 });
         expect(await backlog.getByRole('heading', { name: 'Backlog Task 40' }).count()).toBe(0);
@@ -213,10 +215,11 @@ test.describe('Kanban virtualized columns', () => {
         await page.waitForTimeout(500);
 
         const messages = await getCapturedMessages(page);
-        const edit_msg = messages.find((m) => m.type === 'editText') as { changes?: Array<{ insert: string }> } | undefined;
-        expect(edit_msg, 'keyboard drag out of a virtualized group did not produce an editText').toBeDefined();
+        const move_msg = findStoryMove(messages);
+        expect(move_msg, 'keyboard drag out of a virtualized group did not produce an storyMove').toBeDefined();
+        expect(move_msg!.group_changed).toBe(true);
         // the destination status must be a real column, not backlog's own value written back onto itself
-        const inserts = (edit_msg?.changes ?? []).map((c) => c.insert);
+        const inserts = dragChangesOf(move_msg!).map((c) => c.insert);
         expect(inserts, 'keyboard drag out of a virtualized group must not write its own source status back onto itself').not.toContain('backlog');
     });
 
@@ -238,9 +241,10 @@ test.describe('Kanban virtualized columns', () => {
         await page.waitForTimeout(500);
 
         const messages = await getCapturedMessages(page);
-        const edit_msg = messages.find((m) => m.type === 'editText') as { changes?: Array<{ insert: string }> } | undefined;
-        expect(edit_msg, 'keyboard drag into a virtualized group did not produce an editText').toBeDefined();
-        const inserts = (edit_msg?.changes ?? []).map((c) => c.insert);
+        const move_msg = findStoryMove(messages);
+        expect(move_msg, 'keyboard drag into a virtualized group did not produce an storyMove').toBeDefined();
+        expect(move_msg!.group_changed).toBe(true);
+        const inserts = dragChangesOf(move_msg!).map((c) => c.insert);
         expect(inserts, 'keyboard drag into a virtualized group must not write its own source status back onto itself').not.toContain('done');
         expect(inserts).toContain('backlog');
     });
@@ -261,9 +265,10 @@ test.describe('Kanban virtualized columns', () => {
         await pointerDrag(page, handle, backlog);
 
         const messages = await getCapturedMessages(page);
-        const edit_msg = messages.find((m) => m.type === 'editText') as { changes?: Array<{ insert: string }> } | undefined;
-        expect(edit_msg, 'pointer drag into a virtualized group did not produce an editText').toBeDefined();
-        const inserts = (edit_msg?.changes ?? []).map((c) => c.insert);
+        const move_msg = findStoryMove(messages);
+        expect(move_msg, 'pointer drag into a virtualized group did not produce an storyMove').toBeDefined();
+        expect(move_msg!.group_changed).toBe(true);
+        const inserts = dragChangesOf(move_msg!).map((c) => c.insert);
         expect(inserts, 'pointer drag into a virtualized group must not write its own source status back onto itself').not.toContain('done');
         expect(inserts).toContain('backlog');
     });

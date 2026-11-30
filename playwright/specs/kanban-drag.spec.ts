@@ -2,6 +2,7 @@ import { test, expect, type Page, type Locator } from '@playwright/test';
 import { injectDocsFromFixture } from '../helpers/inject-docs';
 import { simulateSelectionChanged } from '../helpers/simulate-selection';
 import { getCapturedMessages, clearCapturedMessages } from '../helpers/capture-messages';
+import { chooseLinetagsDragReorder, dragChangesOf, findEditText, findStoryMove } from '../helpers/drag-reorder';
 
 test.describe('Kanban Drag and Drop', () => {
 
@@ -44,63 +45,64 @@ test.describe('Kanban Drag and Drop', () => {
         await page.waitForTimeout(300);
     }
 
-    test('dragging a card between columns sends editText with status change', async ({ page }) => {
+    // a drag from `doing` one column right (to `done`) or left (to `untagged`), as the message it posts
+    async function dragTaskB(page: Page, direction: 'right' | 'left'): Promise<Awaited<ReturnType<typeof getCapturedMessages>>> {
         await setupKanbanView(page);
-
         await page.waitForSelector('[data-auto-selected-viewtype="kanban"]', { timeout: 5000 });
         await page.waitForSelector('[role="columnheader"]', { timeout: 5000 });
-
         // dragging from `doing` rather than `backlog` stays resilient to the default order, where backlog sits rightmost
         const doing_column = page.locator('[role="region"][aria-label="doing"]');
         await expect(doing_column.getByRole('heading', { name: 'Task B' })).toBeVisible({ timeout: 3000 });
-
         const task_b_draggable = doing_column.locator('[data-rfd-drag-handle-draggable-id]').first();
-
         await clearCapturedMessages(page);
+        await keyboardDrag(page, task_b_draggable, direction, 1);
+        return getCapturedMessages(page);
+    }
 
-        // keyboard drag: doing → one column to the right
-        await keyboardDrag(page, task_b_draggable, 'right', 1);
-
-        // verify editText message was sent
-        const messages = await getCapturedMessages(page);
-        const edit_msg = messages.find((m) => m.type === 'editText');
-        expect(edit_msg).toBeDefined();
-        expect(edit_msg!.changes).toBeDefined();
-
-        // the changes should include a status linetag value replacement
-        const changes = edit_msg!.changes as Array<{ from: number; to?: number; insert: string }>;
-        expect(changes.length).toBeGreaterThanOrEqual(1);
-
+    test('dragging a card between columns sends a story move carrying the status change, and no editText', async ({ page }) => {
+        const messages = await dragTaskB(page, 'right');
+        const move = findStoryMove(messages);
+        expect(move).toBeDefined();
+        expect(move!.group_changed).toBe(true);
         // the change replaces the old value (`doing`) with the new column value
-        const has_value_change = changes.some(c => c.to !== undefined && c.insert !== 'doing');
-        expect(has_value_change).toBe(true);
+        const changes = dragChangesOf(move!);
+        expect(changes.length).toBeGreaterThanOrEqual(1);
+        expect(changes.some(c => c.to !== undefined && c.insert !== 'doing')).toBe(true);
+        // the story is named by id and heading offset, and the message carries the hash the offsets were drawn from
+        expect(move!.story!.id).toBe('task-b');
+        expect(Object.keys(move!.doc_hashes ?? {})).toHaveLength(1);
+        expect(findEditText(messages)).toBeUndefined();
     });
 
-    test('dragging a card to untagged column sends editText that removes status tag', async ({ page }) => {
-        await setupKanbanView(page);
-
-        await page.waitForSelector('[data-auto-selected-viewtype="kanban"]', { timeout: 5000 });
-        await page.waitForSelector('[role="columnheader"]', { timeout: 5000 });
-
+    test('dragging a card to the untagged column sends a story move that removes the status tag', async ({ page }) => {
         // with the default ordering [untagged, doing, done, backlog], a one-column left-drag from doing lands on untagged
-        const doing_column = page.locator('[role="region"][aria-label="doing"]');
-        await expect(doing_column.getByRole('heading', { name: 'Task B' })).toBeVisible({ timeout: 3000 });
-
-        const task_b_draggable = doing_column.locator('[data-rfd-drag-handle-draggable-id]').first();
-
-        await clearCapturedMessages(page);
-
-        // keyboard drag: doing → untagged (one column to the left)
-        await keyboardDrag(page, task_b_draggable, 'left', 1);
-
-        const messages = await getCapturedMessages(page);
-        const edit_msg = messages.find((m) => m.type === 'editText');
-        expect(edit_msg).toBeDefined();
-
+        const move = findStoryMove(await dragTaskB(page, 'left'));
+        expect(move).toBeDefined();
+        expect(move!.group_changed).toBe(true);
         // should remove the status tag, not set it to "untagged"
-        const changes = edit_msg!.changes as Array<{ from: number; to?: number; insert: string }>;
-        const has_literal_untagged = changes.some(c => c.insert.includes('status=untagged'));
-        expect(has_literal_untagged).toBe(false);
+        expect(dragChangesOf(move!).some(c => c.insert.includes('status=untagged'))).toBe(false);
+    });
+
+    test('under line tags only, dragging a card between columns sends editText with status change', async ({ page }) => {
+        await page.waitForSelector('[data-testid="NoteRenderer"]', { state: 'attached' });
+        await chooseLinetagsDragReorder(page);
+        const messages = await dragTaskB(page, 'right');
+        const edit_msg = findEditText(messages);
+        expect(edit_msg).toBeDefined();
+        expect(edit_msg!.changes).toBeDefined();
+        // the changes should include a status linetag value replacement
+        const changes = edit_msg!.changes!;
+        expect(changes.length).toBeGreaterThanOrEqual(1);
+        expect(changes.some(c => c.to !== undefined && c.insert !== 'doing')).toBe(true);
+        expect(findStoryMove(messages)).toBeUndefined();
+    });
+
+    test('under line tags only, dragging a card to the untagged column sends editText that removes status tag', async ({ page }) => {
+        await chooseLinetagsDragReorder(page);
+        const edit_msg = findEditText(await dragTaskB(page, 'left'));
+        expect(edit_msg).toBeDefined();
+        // should remove the status tag, not set it to "untagged"
+        expect(edit_msg!.changes!.some(c => c.insert.includes('status=untagged'))).toBe(false);
     });
 
     test('view does not blank after drag completes', async ({ page }) => {

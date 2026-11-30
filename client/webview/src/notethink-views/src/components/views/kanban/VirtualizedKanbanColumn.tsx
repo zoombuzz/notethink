@@ -88,7 +88,7 @@ function KanbanVirtualRow({ index, style, data }: RowRenderProps): ReactElement 
     const lines_after = data.line_slots?.[index + 1];
     return (
         <div style={style} className={view_specific_styles.virtualRow}>
-            {lines_before && <BoardLines kinds={lines_before} edge="before" drag={data.line_drag} />}
+            {lines_before && <BoardLines kinds={lines_before} edge="before" drag={data.line_drag} slot={0} />}
             <div ref={card_ref} data-board-row={index}>
                 {renderBoardCard({
                     note,
@@ -101,7 +101,7 @@ function KanbanVirtualRow({ index, style, data }: RowRenderProps): ReactElement 
                     card_widths: data.card_widths,
                 })}
             </div>
-            {lines_after && <BoardLines kinds={lines_after} edge="after" drag={data.line_drag} />}
+            {lines_after && <BoardLines kinds={lines_after} edge="after" drag={data.line_drag} slot={index + 1} />}
         </div>
     );
 }

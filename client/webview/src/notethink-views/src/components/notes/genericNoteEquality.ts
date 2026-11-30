@@ -1,3 +1,4 @@
+import { arraysEqual } from "../../lib/noteops";
 import type { NoteProps } from "../../types/NoteProps";
 
 /** shallow value-equality over an object's own enumerable keys, for a caller (dnd) that hands back a fresh object with unchanged content every render */
@@ -74,6 +75,8 @@ export function genericNoteAreEqual(prev: NoteProps, next: NoteProps): boolean {
     if (prev_do?.settings !== next_do?.settings) { return false; }
     if (prev_do?.deepest?.selectable_level !== next_do?.deepest?.selectable_level) { return false; }
     if (prev_do?.caret_offset !== next_do?.caret_offset) { return false; }
+    // a list item's open state is an entry on this list, so a toggle must reach the item inside a memoised card
+    if (!arraysEqual(prev_do?.view_expanded_ids, next_do?.view_expanded_ids)) { return false; }
     if (prev_do?.additional_classes?.join(',') !== next_do?.additional_classes?.join(',')) { return false; }
     if (!shallowEqualDraggableProps(prev_do?.provided?.draggableProps, next_do?.provided?.draggableProps)) { return false; }
     if (!shallowEqualRecord(prev_do?.provided?.dragHandleProps, next_do?.provided?.dragHandleProps)) { return false; }

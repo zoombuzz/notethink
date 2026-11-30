@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { injectDocsFromFixture } from '../helpers/inject-docs';
 import { pointerDrag } from '../helpers/pointer-drag';
 import { simulateSelectionChanged } from '../helpers/simulate-selection';
+import { chooseLinetagsDragReorder, dragChangesOf, findEditText, findStoryMove } from '../helpers/drag-reorder';
 import { getCapturedMessages, clearCapturedMessages } from '../helpers/capture-messages';
 
 /*
@@ -47,7 +48,10 @@ test.describe('Kanban pointer drag round-trip - payload, hold, and no fling on e
         await page.evaluate(() => { (window as unknown as { __notethinkAnimationEvents: unknown[] }).__notethinkAnimationEvents = []; });
     }
 
-    test('a pointer drop posts a status+docPath editText, holds the card, and does not fling it on its own echo', async ({ page }) => {
+    // the same drop under each choice: file order posts a story move, line tags only posts the ordering and status edit
+    for (const mode of ['fileOrder', 'linetags'] as const) {
+    test(`a pointer drop under ${mode} posts a status+docPath ${mode === 'fileOrder' ? 'storyMove' : 'editText'}, holds the card, and does not fling it on its own echo`, async ({ page }) => {
+        if (mode === 'linetags') { await chooseLinetagsDragReorder(page); }
         const doc_path = await setupKanbanView(page);
 
         const backlog_column = page.locator('[role="region"][aria-label="backlog"]');
@@ -60,17 +64,22 @@ test.describe('Kanban pointer drag round-trip - payload, hold, and no fling on e
         // Task A backlog -> doing; the moved fixture (kanban-moved.md) is exactly this applied edit, so it doubles as the echo
         await pointerDrag(page, handle, doing_column);
 
-        // payload: an editText was posted that rewrites the status value and carries the source doc path
+        // payload: the write rewrites the status value and carries the source doc path
         const messages = await getCapturedMessages(page);
-        const edit_msg = messages.find((m) => m.type === 'editText');
-        expect(edit_msg, 'the pointer drag posted no editText').toBeDefined();
-        expect(edit_msg!.docPath, 'the editText did not carry the source docPath').toBe(doc_path);
-        const changes = edit_msg!.changes as Array<{ from: number; to?: number; insert: string }>;
+        const write = mode === 'fileOrder' ? findStoryMove(messages) : findEditText(messages);
+        expect(write, `the pointer drag posted no ${mode === 'fileOrder' ? 'storyMove' : 'editText'}`).toBeDefined();
+        expect(mode === 'fileOrder' ? findEditText(messages) : findStoryMove(messages), 'the other choice\'s message was posted too').toBeUndefined();
+        expect(write!.docPath, 'the write did not carry the source docPath').toBe(doc_path);
+        const changes = dragChangesOf(write!);
         expect(changes.length).toBeGreaterThanOrEqual(1);
         // the status linetag is rewritten to the destination column value
-        expect(changes.some((c) => c.insert === 'doing'), 'the editText did not set the destination status value').toBe(true);
+        expect(changes.some((c) => c.insert === 'doing'), 'the write did not set the destination status value').toBe(true);
         // and it replaces text in place (a ranged change), proving a status swap rather than a stray append
         expect(changes.some((c) => c.to !== undefined), 'the status change was a pure insert, not an in-place rewrite').toBe(true);
+        if (mode === 'fileOrder') {
+            expect(write!.group_changed).toBe(true);
+            expect(write!.story!.id).toBe('task-a');
+        }
 
         // hold: the card lands in doing and does not snap back to backlog
         const dropped_heading = doing_column.getByRole('heading', { name: 'Task A' });
@@ -110,4 +119,5 @@ test.describe('Kanban pointer drag round-trip - payload, hold, and no fling on e
         const moves = await probeMoves(page);
         expect(moves, `the dropped card's own echo was animated: ${JSON.stringify(moves)}`).toEqual([]);
     });
+    }
 });

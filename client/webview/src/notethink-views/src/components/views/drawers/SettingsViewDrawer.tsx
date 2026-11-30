@@ -4,7 +4,7 @@ import * as l10n from "@vscode/l10n";
 import { DragDropContext, Draggable, Droppable } from "@hello-pangea/dnd";
 import type { DropResult } from "@hello-pangea/dnd";
 import type { ReactNode } from "react";
-import { formatColumnLabel, groupDisplayForAxis, mergeSavedGroupDisplay, moveInOrder, recombineGroupDisplay, replaceGroupDisplayForAxis, splitGroupDisplayByPresence, toggleShownInDisplay } from "../../../lib/noteops";
+import { DRAG_REORDERS, DRAG_REORDER_DEFAULT, formatColumnLabel, groupDisplayForAxis, mergeSavedGroupDisplay, moveInOrder, recombineGroupDisplay, replaceGroupDisplayForAxis, splitGroupDisplayByPresence, toggleShownInDisplay, type DragReorder } from "../../../lib/noteops";
 import { KANBAN_AXIS_KEY } from "../../../lib/axisops";
 import { useAgentActivity } from "../../../lib/activityhooks";
 import { GROUP_ORDERS, GROUP_ORDER_DEFAULT, groupOrderLabel, orderGroupValues, resolveGroupOrderMode, type GroupOrderMode, type NoteTimestampFn } from "../../../lib/grouporderops";
@@ -36,7 +36,7 @@ import GroupBySelector from "../GroupBySelector";
 import SettingsRow from "../SettingsRow";
 import { viewTypeLabel } from "../viewTypeLabel";
 import ChangeDefaultsDisclosure from "../ChangeDefaultsDisclosure";
-import { globalSettingRows, orderRowsByOwner, rowHome, settingRowLabel, viewRowsForNode, VIEW_SETTING_ROWS, type SettingRowDef, type SettingRowValues } from "../settingRows";
+import { dragReorderLabel, globalSettingRows, orderRowsByOwner, rowHome, settingRowLabel, viewRowsForNode, VIEW_SETTING_ROWS, type SettingRowDef, type SettingRowValues } from "../settingRows";
 import DrawerTree, { type DrawerTreeNode } from "./DrawerTree";
 
 const debug = Debug("nodejs:notethink-views:SettingsViewDrawer");
@@ -354,6 +354,24 @@ function CardRatioControl(props: { value: unknown; label: string; onChange: (rat
     );
 }
 
+/** the drag reorder select: whether a drop moves the story's text in its file or writes line tags only, labelling whichever matches the inherited value */
+function DragReorderControl(props: { value: unknown; inheritedValue: unknown; label: string; onChange: (mode: DragReorder) => void }): React.ReactElement {
+    const value: DragReorder = DRAG_REORDERS.includes(props.value as DragReorder) ? props.value as DragReorder : DRAG_REORDER_DEFAULT;
+    return (
+        <select
+            className={styles.settingsSelect}
+            data-testid="setting-control-dragReorder"
+            value={value}
+            aria-label={props.label}
+            onChange={(e) => props.onChange(e.target.value as DragReorder)}
+        >
+            {DRAG_REORDERS.map(mode => (
+                <option key={mode} value={mode}>{withInheritedLabel(dragReorderLabel(mode), mode, props.inheritedValue)}</option>
+            ))}
+        </select>
+    );
+}
+
 /** an option's testid-free label, with "(inherited)" appended when its value is what the row would inherit */
 function withInheritedLabel(label: string, option_value: unknown, inherited_value: unknown): string {
     return option_value === inherited_value ? l10n.t('{0} (inherited)', label) : label;
@@ -454,6 +472,8 @@ function RowControl(props: RowControlProps): React.ReactElement {
                     onReorder={props.onReorderGroups}
                 />
             );
+        case 'dragReorder':
+            return <DragReorderControl value={props.value} inheritedValue={props.inheritedValue} label={settingRowLabel(def.key)} onChange={(mode) => props.onChange(def, mode)} />;
         case 'groupOrder':
             return <GroupOrderControl value={props.value} inheritedValue={props.inheritedValue} label={settingRowLabel(def.key)} onChange={(mode) => props.onChange(def, mode)} />;
         case 'checkbox':

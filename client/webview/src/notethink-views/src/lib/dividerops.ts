@@ -1,19 +1,25 @@
 import { parseLineTags, findLineTags, resolveNamespacedTag } from "./linetagops";
-import type { MdastNode, NoteDivider, NoteProps, TextPosition } from "../types/NoteProps";
+import type { DividerStyle, MdastNode, NoteDivider, NoteProps, TextPosition } from "../types/NoteProps";
 
 /**
- * Divider lines: a plain Markdown line of the form `--- label ---`, optionally followed by a linetag
- * block, that sits between two stories of a board. It is a paragraph, not a thematic break, because text
+ * Divider lines: a plain Markdown line of the form `--- label ---` (single rule), `___ label ___`
+ * (single), `=== label ===` (double) or `--- - label ---` (dashed, which may close with `- ---` or
+ * `--- -`), optionally followed by a linetag block, that sits between two stories of a board. It is a paragraph, not a thematic break, because text
  * follows the opening dashes. A divider ends the heading above it, so it is never folded into any
- * body, and it is drawn as a labelled rule between the cards either side of it. The one divider
- * a coordinator reads is the build target line, `--- build target --- [](?nt_divider=build-target)`.
+ * body, and it is drawn as a labelled rule between the cards either side of it. The dividers
+ * with a meaning are the build target line, `--- build target --- [](?nt_divider=build-target)`, and the batch line, `--- batch --- [](?nt_divider=batch)`.
  */
 
 // one line only: `.` does not cross a newline, so a paragraph of several lines is never a divider
-export const DIVIDER_LINE = /^---[ \t]+(\S.*?)[ \t]+---[ \t]*(\[\]\(\?[^)]*\))?[ \t]*$/;
+export const DIVIDER_LINE = /^(?:---[ \t]+-[ \t]+(\S.*?)[ \t]+(?:-[ \t]+---|---(?:[ \t]+-)?)|---[ \t]+(\S.*?)[ \t]+---|___[ \t]+(\S.*?)[ \t]+___|===[ \t]+(\S.*?)[ \t]+===)[ \t]*(\[\]\(\?[^)]*\))?[ \t]*$/;
+
+// the heading depth of a story; a heading deeper than this inside a story is one of its sections
+export const STORY_HEADING_DEPTH = 3;
 
 export const BUILD_TARGET_LABEL = 'build target';
 export const BUILD_TARGET_DIVIDER_VALUE = 'build-target';
+const BATCH_LABEL = 'batch';
+const BATCH_DIVIDER_VALUE = 'batch';
 
 /** whether one line of text is a divider line */
 export function isDividerLine(line: string): boolean {
@@ -25,6 +31,12 @@ export function isBuildTargetDivider(label: string, linetags: NoteDivider['linet
     return label.trim().toLowerCase() === BUILD_TARGET_LABEL || resolveNamespacedTag(linetags, 'divider')?.value === BUILD_TARGET_DIVIDER_VALUE;
 }
 
+/** whether a divider is the batch line, which marks the stories being built now: its label in any case, or its `nt_divider` linetag; a build target line is never one */
+export function isBatchDivider(label: string, linetags: NoteDivider['linetags']): boolean {
+    if (isBuildTargetDivider(label, linetags)) { return false; }
+    return label.trim().toLowerCase() === BATCH_LABEL || resolveNamespacedTag(linetags, 'divider')?.value === BATCH_DIVIDER_VALUE;
+}
+
 /**
  * Reads a divider from the text of one paragraph, or undefined when the paragraph is not one. `offset`
  * and `line` place the paragraph in its file; `note_seq` binds the line's linetags to the heading it ends.
@@ -32,12 +44,15 @@ export function isBuildTargetDivider(label: string, linetags: NoteDivider['linet
 export function parseDividerLine(text: string, start: TextPosition, end: TextPosition, note_seq: number, depth: number): NoteDivider | undefined {
     const match = DIVIDER_LINE.exec(text);
     if (!match) { return undefined; }
-    const label = match[1];
-    const tag_text = match[2] ? findLineTags(text) : '';
+    const label = match[1] ?? match[2] ?? match[3] ?? match[4];
+    const style: DividerStyle = match[1] !== undefined ? 'dashed' : match[4] !== undefined ? 'double' : 'single';
+    const tag_text = match[5] ? findLineTags(text) : '';
     const linetags = tag_text ? parseLineTags(tag_text, note_seq) : undefined;
     return {
         label,
+        style,
         build_target: isBuildTargetDivider(label, linetags),
+        batch: isBatchDivider(label, linetags),
         depth,
         position: { start, end },
         ...(linetags ? { linetags, linetags_from: start.offset + text.length - tag_text.length } : {}),
@@ -53,10 +68,10 @@ function sourceStartOffset(note: NoteProps): number {
  * The dividers to draw among a list of cards, as a list with one entry per gap: entry `i` holds the
  * dividers drawn before card `i`, and the last entry those after the final card. A divider is read from
  * any card of its file, whichever group the story above it sits in, and separates the cards of its own
- * file and heading depth by file position. With cards on both sides it falls before the first card
- * below it; with cards only below it, before the first card of the list, and with cards only above, after
- * the last, as the build line does. A list sorted away from file order draws none, since position says
- * nothing there.
+ * file and heading depth by file position. It falls after the last card of its file above it when there
+ * is one, else before the first card of its file below it, the slot the ship line and the build target
+ * drag choose too, so cards of other files between them do not part them. A list sorted away from file
+ * order draws none, since position says nothing there.
  */
 export function dividersForNotes(notes: ReadonlyArray<NoteProps | undefined>): NoteDivider[][] {
     const gaps: NoteDivider[][] = Array.from({ length: notes.length + 1 }, () => []);
@@ -76,9 +91,10 @@ export function dividersForNotes(notes: ReadonlyArray<NoteProps | undefined>): N
             (sourceStartOffset(note) < divider.position.start.offset ? above : below).push(index);
         });
         if (above.length > 0 && below.length > 0 && above[above.length - 1] > below[0]) { continue; }
-        const unoccupied = (from: number, to: number): boolean => notes.slice(from, to).every(note => !note);
-        if (below.length > 0 && (above.length > 0 || unoccupied(0, below[0]))) { gaps[below[0]].push(divider); }
-        else if (above.length > 0 && below.length === 0 && unoccupied(above[above.length - 1] + 1, notes.length)) { gaps[above[above.length - 1] + 1].push(divider); }
+        // another file's card in the way is stepped over, as the ship line steps over it
+        const unoccupied = (from: number, to: number): boolean => notes.slice(from, to).every(note => !note || note.origin?.doc_id !== doc_id);
+        if (above.length > 0 && (below.length > 0 || unoccupied(above[above.length - 1] + 1, notes.length))) { gaps[above[above.length - 1] + 1].push(divider); }
+        else if (below.length > 0 && unoccupied(0, below[0])) { gaps[below[0]].push(divider); }
     }
     return gaps;
 }

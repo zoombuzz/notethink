@@ -1,6 +1,7 @@
-import React, { lazy, useRef } from "react";
+import React, { lazy, useEffect, useRef } from "react";
 import { documentRootForStrip, hasVisibleCard } from "../../lib/noteops";
 import { chainOf, isGroupedViewType, registryWithUserTypes, resolvedSettingsForView } from "../../lib/viewregistryops";
+import { CARET_DISMISS_EVENT, CLEAR_HOLD_EVENT } from "../../lib/caretdom";
 import { virtualCaretEnabled } from "../../lib/caretops";
 import { INTEGRATION_MODE_FOLDER, type ConcreteIntegrationMode } from "../../types/IntegrationMode";
 import type { UserViewType } from "../../types/Messages";
@@ -96,7 +97,17 @@ export default function GenericView(props: ViewProps): React.ReactElement {
     const content_region_ref = useRef<HTMLDivElement>(null);
     // view_props carries admitted virtual notes and the guarded handler surface to every hook and view below
     const { view_props, view_context, handlers, handle_folder_click, handle_apply_filters, handle_file_jump, drawers, jump, collisions, toolbar, insert, auto_resolved_type } = useGenericView(props);
-    const { display_options, parent_context, deepest, notes_within_parent_context } = view_context;
+    const { display_options, parent_context, deepest, notes_within_parent_context, dismissCaret, holdEditor } = view_context;
+    // a card whose caret line is hidden (a fold contracted, Show less) raises this, and the caret is dropped here
+    useEffect(() => {
+        const region = content_region_ref.current;
+        region?.addEventListener(CARET_DISMISS_EVENT, dismissCaret);
+        region?.addEventListener(CLEAR_HOLD_EVENT, holdEditor);
+        return () => {
+            region?.removeEventListener(CARET_DISMISS_EVENT, dismissCaret);
+            region?.removeEventListener(CLEAR_HOLD_EVENT, holdEditor);
+        };
+    }, [dismissCaret, holdEditor]);
     // document-level front-matter strip, built once here for single-file mode so leaf views don't each re-derive it
     const document_root = documentRootForStrip(view_props.notes, display_options.integration_mode);
     const document_strip = document_root ? <GenericNoteAttributes {...document_root} /> : undefined;
@@ -197,7 +208,7 @@ export default function GenericView(props: ViewProps): React.ReactElement {
                 )}
             </div>
             {/* the editor's caret, drawn once per view */}
-            {show_toolbar && <VirtualCaret view_props={enriched_props} handlers={handlers} scope_ref={content_region_ref} typing={virtualCaretEnabled()} />}
+            {show_toolbar && <VirtualCaret view_props={enriched_props} handlers={handlers} scope_ref={content_region_ref} typing={virtualCaretEnabled()} hidden={view_context.caret_hidden} dismissals={view_context.caret_dismissals} />}
             <InsertModal
                 opened={insert.insert_modal_open}
                 onClose={insert.close_insert_modal}

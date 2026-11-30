@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { injectMultipleDocsFromFixtures, selectFolderMode } from '../helpers/inject-multi-docs';
 import { sendCommand } from '../helpers/send-command';
+import { dragChangesOf, findStoryMove } from '../helpers/drag-reorder';
 import { getCapturedMessages, clearCapturedMessages } from '../helpers/capture-messages';
 
 const WORKSPACE_ROOT = '/mnt/workspace/in_development';
@@ -18,13 +19,6 @@ async function keyboardDrag(page: Page, handle: Locator, direction: 'right' | 'l
     }
     await page.keyboard.press('Space');
     await page.waitForTimeout(500);
-}
-
-// collect the edit changes from either the single-doc (`changes`) or multi-doc (`changes_by_doc`) editText shape
-function collectChanges(edit: { changes?: Array<{ insert: string }>; changes_by_doc?: Record<string, Array<{ insert: string }>> }): Array<{ insert: string }> {
-    if (edit.changes) { return edit.changes; }
-    if (edit.changes_by_doc) { return Object.values(edit.changes_by_doc).flat(); }
-    return [];
 }
 
 // brings up a two-file folder board (alpha, beta) each with an authored assignee, then switches to Line view
@@ -91,9 +85,9 @@ test.describe('Line view grouping and drag', () => {
 
         // the drop rewrites the group field (assignee), not status: an inserted 'jo'/'sam' proves the group key was written
         const messages = await getCapturedMessages(page);
-        const edit = messages.find((m: { type?: string }) => m.type === 'editText');
-        expect(edit).toBeDefined();
-        const inserts = collectChanges(edit as Parameters<typeof collectChanges>[0]).map(c => c.insert);
+        const move = findStoryMove(messages);
+        expect(move).toBeDefined();
+        const inserts = dragChangesOf(move!).map(c => c.insert);
         expect(inserts.some(v => v === 'jo' || v === 'sam')).toBe(true);
     });
 });

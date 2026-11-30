@@ -2,6 +2,7 @@ import { test, expect, type Page, type Locator } from '@playwright/test';
 import { injectDocsFromFixture } from '../helpers/inject-docs';
 import { simulateSelectionChanged } from '../helpers/simulate-selection';
 import { centreInDrawer, pointerDrag } from '../helpers/pointer-drag';
+import { chooseLinetagsDragReorder, seedWorkspaceViewSetting } from '../helpers/drag-reorder';
 
 /**
  * One scheduled animation as the FLIP hook planned it. The hook pushes every scheduled animation
@@ -42,16 +43,6 @@ async function groupValues(page: Page): Promise<string[]> {
 async function cardFlipId(page: Page, headline: string): Promise<string | null> {
     const card = page.getByRole('heading', { name: headline }).locator('xpath=ancestor::*[@data-flip-id]').first();
     return card.getAttribute('data-flip-id');
-}
-
-/** put a value in one view node's own `views` bag entry at the workspace scope and re-publish the cascade, the way the drawer's own settings do */
-async function seedWorkspaceViewSetting(page: Page, node_id: string, key: string, value: unknown): Promise<void> {
-    await page.evaluate(([node, setting_key, setting_value]) => {
-        const harness = window as unknown as { __nt_settings: { workspace: { views: Record<string, Record<string, unknown>> } }; __nt_publishSettings?: () => void };
-        const views = harness.__nt_settings.workspace.views;
-        views[node as string] = { ...views[node as string], [setting_key as string]: setting_value };
-        harness.__nt_publishSettings?.();
-    }, [node_id, key, value] as [string, string, unknown]);
 }
 
 test.describe('Kanban Passive Transition Animations', () => {
@@ -126,7 +117,9 @@ test.describe('Kanban Passive Transition Animations', () => {
         expect(task_a_in_backlog).toBe(0);
     });
 
-    test('in-column passive reorder animates and swaps card order', async ({ page }) => {
+    test('in-column passive reorder by ordering weight animates and swaps card order under line tags only', async ({ page }) => {
+        // the weights order the cards only under the line tags choice; under file order they are ignored
+        await chooseLinetagsDragReorder(page);
         const { path: doc_path } = await setupKanbanView(page, 'kanban-reorder.md');
 
         await page.waitForSelector('[data-auto-selected-viewtype="kanban"]', { timeout: 5000 });
@@ -166,6 +159,31 @@ test.describe('Kanban Passive Transition Animations', () => {
         expect(a_box_after).not.toBeNull();
         expect(b_box_after).not.toBeNull();
         expect(b_box_after!.y).toBeLessThan(a_box_after!.y);
+    });
+
+    test('in-column passive reorder by file position animates and swaps card order, whatever the weights say', async ({ page }) => {
+        const { path: doc_path } = await setupKanbanView(page, 'kanban-reorder.md');
+
+        await page.waitForSelector('[data-auto-selected-viewtype="kanban"]', { timeout: 5000 });
+        await page.waitForSelector('[role="columnheader"]', { timeout: 5000 });
+
+        const doing_column = page.locator('[role="region"][aria-label="doing"]');
+        const task_a = doing_column.getByRole('heading', { name: 'Task A' });
+        const task_b = doing_column.getByRole('heading', { name: 'Task B' });
+        await expect(task_a).toBeVisible({ timeout: 3000 });
+        await expect(task_b).toBeVisible({ timeout: 3000 });
+        expect((await task_a.boundingBox())!.y).toBeLessThan((await task_b.boundingBox())!.y);
+
+        await clearAnimationEvents(page);
+
+        // passive update: the weights are unchanged (A=1, B=2) but B's text now sits above A's in the file
+        await injectDocsFromFixture(page, 'kanban-reorder-file-swapped.md', doc_path);
+        await page.waitForTimeout(500);
+
+        const move_events = (await getAnimationEvents(page)).filter(e => e.kind === 'move');
+        expect(move_events.length).toBeGreaterThanOrEqual(1);
+        expect(move_events.some(e => typeof e.dy === 'number' && Math.abs(e.dy) > 0)).toBe(true);
+        expect((await task_b.boundingBox())!.y).toBeLessThan((await task_a.boundingBox())!.y);
     });
 
     test('new column appears before its inbound card animates', async ({ page }) => {

@@ -49,6 +49,11 @@ describe('docops.withDocHashes', () => {
         const message = { type: 'editText', changes_by_doc: { '/w/a.md': [], '/w/b.md': [], '/w/unknown.md': [] } };
         expect(withDocHashes(message, hashForPath)).toEqual({ ...message, doc_hashes: { '/w/a.md': 'hash-a', '/w/b.md': 'hash-b' } });
     });
+    it('adds the hash of the file a story move names, so the host can refuse a move worked out on text that has since changed', () => {
+        const message = { type: 'storyMove', docPath: '/w/a.md', story: { id: 'x', offset: 0 }, group_changed: false, field_changes: [] };
+        expect(withDocHashes(message, hashForPath)).toEqual({ ...message, doc_hashes: { '/w/a.md': 'hash-a' } });
+        expect(withDocHashes({ ...message, docPath: undefined }, hashForPath, '/w/b.md')).toEqual({ ...message, docPath: undefined, doc_hashes: { '/w/b.md': 'hash-b' } });
+    });
     it('returns the very same message when it is not an edit, already carries hashes, or names no known doc', () => {
         const reveal = { type: 'revealRange', docPath: '/w/a.md', from: 0 };
         const hashed = { type: 'editText', docPath: '/w/a.md', changes: [], doc_hashes: { '/w/a.md': 'earlier' } };

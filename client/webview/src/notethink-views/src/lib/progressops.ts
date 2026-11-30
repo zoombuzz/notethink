@@ -7,6 +7,7 @@ import {
     type ActivitySnapshot,
     type ActivityStoryKey,
 } from "./agentactivityops";
+import { isStorySection } from "./noteops";
 import { isVirtualNote } from "./virtualnoteops";
 import type { ActivityStoryProgress } from "../types/AgentActivity";
 import type { LineTag, MdastNode, NoteProps } from "../types/NoteProps";
@@ -49,14 +50,15 @@ export interface TaskCount {
 
 /**
  * The ticked and total task boxes in a story's own body. A list item counts when it carries a `[ ]`
- * or `[X]` box (a plain bullet has none and is left out), at any list depth. The walk never enters a
- * heading, since a heading below a story is another story whose boxes are its own.
+ * or `[X]` box (a plain bullet has none and is left out), at any list depth. A section of the story
+ * (Questions, Tasks, any heading below it) is part of it, folded or not, so its boxes count; the walk
+ * never enters any other heading, since that is another story whose boxes are its own.
  */
 export function taskCountOf(items: ReadonlyArray<NoteProps | MdastNode> | undefined): TaskCount {
     const count: TaskCount = { done: 0, total: 0 };
     for (const item of items ?? []) {
         const note = item as NoteProps;
-        if (note.type === 'heading') { continue; }
+        if (note.type === 'heading' && !isStorySection(note)) { continue; }
         if (note.type === 'listItem' && typeof note.checked === 'boolean') {
             count.total++;
             if (note.checked) { count.done++; }

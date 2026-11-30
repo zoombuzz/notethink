@@ -1,0 +1,42 @@
+// the !important pair beats the body's bullet and checkbox-indent rules, which sit under longer selectors
+.expandableItem {
+  position: relative;
+  list-style: none !important;
+  text-indent: 0 !important;
+}
+
+.toggle {
+  position: absolute;
+  // hangs the drawn glyph, not the box, at the list's left edge (the text edge above it): the list's 1.3em padding plus the glyph's 5.25px inset, less a 0.6px nudge
+  left: calc(-1.3em - 4.65px);
+  // the em above is the list's, so the button takes the list's font size, not the browser's button default
+  font-size: inherit;
+  top: 0.1em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 1.3em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+
+  // keeps a usable click target around the glyph without moving it
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -3px -4px;
+  }
+
+  &:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder, currentColor);
+  }
+
+  // the chevron turned down is drawn 2px further left than the one pointing right, so it is moved back onto the text edge, as paint only
+  &[aria-expanded="true"] svg {
+    translate: 2px 0;
+  }
+}

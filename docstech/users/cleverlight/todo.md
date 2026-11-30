@@ -1,6 +1,345 @@
 # Todo [](?nt_view=kanban)
 
 
+### Say plainly where the build target line moved to [](?tokens_estimated=3&status=code-review)
+
+Dragging the build target line asks with a count of stories to be built and a list of those that will not be, which is often wrong and adds little. Once done, it names the story the line now includes in the next build, and shows a spinner until the line is drawn in its new place.
+
+#### Questions
+
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: the confirm stays, asking to move the line to include the story in the next build; the message that it has been moved shows beside the line once it has landed
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: the story named is the one directly above the drop, and a drop at the top of the board says that nothing is in the next build
+
+#### Tasks
+
++ [X] replace the confirm's count and left-out list with the story the line will include
++ [X] show a spinner from the confirm until the line is drawn in its new place, then the moved message
++ [X] stop the spinner and say so when the move is refused or does not arrive
++ [X] remove the counting and the parked-story list, and anything only they used
++ [X] cover with Jest and Playwright
+
+#### Review
+
++ acceptance: no count and no list of stories left out is shown anywhere in the drag
++ acceptance: after a confirm, a spinner shows until the line is drawn at the drop, then a message names the story
+
+#### Background
+
++ decision 2026-11-30 (operator): no count; the message says the build target line has been moved to include the named story in the next build, with a spinner until the line renders in its new position if that stays simple
++ builds on: `useBuildLineControls` and its notice, and `ConfirmModal`
++ delivered: the confirm names the story above the drop (or the top of the board); a spinner shows until the board's build_after reaches the confirmed gap, then the moved message shows for five seconds; a refusal or no arrival within six seconds shows the failure notice; the wait is held per board in `buildlinehooks.ts` so it survives the line remounting
++ removed: the count, the parked list, story_states, the story classifier, the open-question and machine facts that only fed it, and their l10n strings; kept the parsed story fields (open question, blocked, convoys, markers), which the board parser still returns
++ walked in a real extension host: keyboard and pointer moves, first-line insert and the unsaved case show the spinner then the message with the line drawn; a refusal was not reproducible in the host and is covered by Jest only
+
+
+### Choose whether a drag moves the story in the file [](?tokens_estimated=10&status=code-review)
+
+Dragging a card to reorder it writes an ordering linetag and leaves the story where it is in the file, so the board's order and the file's order part company. Once done, a setting called Drag reorder chooses between updating the file's order, the default, and updating linetags only.
+
+#### Questions
+
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: with file order chosen, cards are shown in file order and any ordering linetags already written are ignored, neither read nor removed
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: a card dropped in a gap holding a divider line stays on the side it came from, so a drag crosses the build target line only when dropped past the card beyond it
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: in a column of several files a card moves within its own file, to the place its nearest neighbours from that file give; a drag between groups still writes the group's linetag as now
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: a drop that leaves the story where it already sits among its own file's cards changes nothing and the card returns to its place; cards from several files in one group are ordered by file rank, which a drop cannot change, so only a story's place among its own file's cards moves
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: a drag moves one story, the board having no multi-card drag
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: a story between two divider lines in the gap it is dropped into stays where it is, and the move is refused as stale when the file's text no longer hashes to the one the board drew from or a named story is no longer where it stood
+
+#### Tasks
+
++ [X] add the Drag reorder setting, in the settings tables, `package.json`, the drawer and the five languages
++ [X] move the story's own text to the drop in the file, with two blank lines either side and no other text changed
+  + the story's sections move with it, and a divider line stays where it is
++ [X] show cards in file order under that choice, and keep today's behaviour under linetags only
++ [X] refuse the move when the file changed since the board was drawn, and say so
++ [X] add a CHANGELOG line for the new default and how to restore the old one
++ [X] cover with Jest and Playwright
+  + Jest: the move plan over generated boards and drops, setext headings, front matter, malformed requests, a second request on stale text, and the hash every composer sends
+  + Playwright: the drawer control, drops within and across groups and either side of the build target line, the refusal notice, display order, a mixed-file column, and a real host reading the saved file back
+
+#### Review
+
++ acceptance: with the default, dragging a card between two others moves its text between theirs and writes no ordering linetag
++ acceptance: with line tags only, a drag behaves as it did before and the file's order is unchanged
+
+#### Background
+
++ decision 2026-11-30 (operator): file order is to be sacrosanct, so a drag updates file order by default, with line tags only as the option
++ decision 2026-11-30 (operator): the permanent setting name is `notethink.settings.view.specific.kanban.dragReorder`, with values `fileOrder` (default) and `linetags`
++ builds on: `calculateTextChangesForOrdering` and `kanbanDragEndPayload.ts`, and the line move in `coordinatorops.ts`
+
+
+### Show a build target line at the top when the file has none [](?tokens_estimated=5&sent=go-20261130&status=code-review)
+
+A board whose file has no build target line shows none, so there is nothing to drag and nothing says that no work is building for that project. Once done, such a board shows the line at the top of its column, and dragging it writes the line into the file.
+
+#### Questions
+
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: the line sits at the very top even where the ship line is lower, and can be dropped only at or below the ship line or a story in flight, as the written line can
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: on a board sorted away from file order the line is drawn as a reminder and cannot be dragged
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: a column belongs to a project when every card's file sits under that project's folder, and then follows the project's own board, whatever other files its cards come from; a column of several projects draws no top line
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: an insert is refused as a stale view when the board has gained a line since it was drawn, and a move when it has lost its own, both answered as a bad position
++ residue: the top line is its own mark kind, not a divider, since nothing in the file stands for it and nothing in `file_dividers` may
+
+#### Tasks
+
++ [X] draw the build target line at the top of every group of a board whose file has none, in columns, rows, windowed groups and the document view
+  + a column whose cards all lie under one project's folder takes that project's own board (the shallowest folder, the first in path order for two users), so cards of its other files are stepped over and a column of several projects draws none
++ [X] place a written line and its drag in the same gap where other files' cards sit between a board's stories
++ [X] make it draggable and movable by keyboard like the written one
++ [X] write `--- build target --- [](?nt_divider=build-target)` at the drop on confirm, with two blank lines either side and no other text changed
++ [X] say in its tooltip and accessible name that nothing is building for the project
++ [X] draw only the written line once the file has one
++ [X] cover with Jest and Playwright
+
+#### Review
+
++ acceptance: every project column whose file has no line shows one at the top, and a column whose file has one shows only that
++ acceptance: dragging the line down and confirming adds the line to the file at that gap, and the column then shows only the written line
+
+#### Background
+
++ decision 2026-11-30 (operator): where the build target is not set in the file, the line is displayed at the top of the column, draggable, as a reminder that nothing is building for that project
++ builds on: [Drag the build target line written in the file](?nt_ref=drag-the-build-target-line-written-in-the-file)
+
+
+### Join the build target and ready to push lines in one gap [](?tokens_estimated=3&sent=go-20261130&status=code-review)
+
+Where the build target line and the ready to push line fall in the same gap, two lines are drawn one above the other. Once done, they are one line named for both, and dragging it moves the build target alone.
+
+#### Questions
+
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: the joined line takes the build target line's own stroke, since it behaves as that line, and its tooltip says what both lines mean
+
+#### Tasks
+
++ [X] draw one line labelled with the build target line's own label, then `& ready to push`, where the two share a gap
+  + columns, rows, windowed groups and the document view
++ [X] drag and step it exactly as the build target line, the ready to push line staying where it is and drawn by itself once they part
++ [X] cover with Jest and Playwright
+
+#### Review
+
++ acceptance: with both in one gap, one line is drawn, reading `build target & ready to push`
++ acceptance: after it is dragged down, the build target line is at the drop and the ready to push line is still in the first gap
+
+#### Background
+
++ decision 2026-11-30 (operator): the two become a single line saying build target, or whatever that line says, ampersand ready to push, and dragging it moves only the build target, since ready to push is not draggable
++ builds on: `LabelledRule` and `DraggableBuildTargetLine` in `BoardLines.tsx`
+
+
+### Draw the batch line [](?tokens_estimated=3&status=code-review)
+
+A board can carry a batch line, which says which stories are being built now, and NoteThink draws it as an ordinary grey divider. Once done, it is drawn like the build target line, and nothing on a board is worked out from the retired sent linetag.
+
+#### Tasks
+
++ [X] read a divider labelled `batch`, or tagged `nt_divider=batch`, in any of the four forms, as the batch line
++ [X] draw the batch line like the build target line, following its text, and not draggable
++ [X] remove anything left that reads the sent linetag to place a line, with the ready to push line unchanged
++ [X] list `batch` among the `nt_divider` values in `AUTHORING_GUIDE.md`
++ [X] update the `coordinatorops` Jest cases and cover the batch line
+
+#### Review
+
++ acceptance: a board holding `--- batch --- [](?nt_divider=batch)` draws it once, in its gap, in the highlight colour
++ acceptance: no line on a board changes when a story's sent linetag is added or removed
+
+#### Background
+
++ source: 20261130T144213Z-3d8606
++ decision 2026-11-30 (operator): the sent linetag is retired, and boards gain an optional batch line, written only while a batch is handed to a coordinator
++ decision 2026-11-30 (operator): a board whose file has no build target line still shows one at the top to drag, since it is not worked out from sent; `build_after` stays as the position of the written line
++ builds on: [Drag the build target line written in the file](?nt_ref=drag-the-build-target-line-written-in-the-file), which already removed the computed build line, `isBuildable` and the story's sent field
+
+
+### Show story sections as expandables [](?tokens_estimated=6&sent=go-20261130&status=code-review)
+
+A story's sections (Questions, Tasks, Review, Release, Background) are drawn open, so a card shows every section at once. Once done, each section is an expandable, contracted by default, below the story's description, and a divider line is drawn between stories wherever the story above it has sections.
+
+#### Questions
+
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: in a story with sections its bullets are drawn plain, and a story with no sections keeps its sub-bullet expandables; reversing it is one condition
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: a click on a section's heading row toggles it like its chevron and places no caret on the heading text; a story's `####` and deeper headings are its sections, and a file's `#` or `##` headings never fold
+
+#### Tasks
+
++ [X] draw each heading below a story's own as a contracted expandable, with the arrow the bullets used
+  + any heading deeper than the story counts, not only the five names
++ [X] draw the bullets of a story that has sections as plain bullets
++ [X] open the section holding a caret or a Next task
++ [X] give a divider line the depth of the stories it sits among, so one below a story with sections is drawn between cards and ends that story
++ [X] line a section's arrow glyph up with the description text and the linetags above it
+  + measured in a headless browser, left ink edge of the chevron path against the description's first glyph: before, a closed section arrow sat 5.9px right of the text (title at +19.4); now closed +0.61, open -0.64 by path box (pixel ink is re-measured in the cover task below), title at +13 either way, a nested section one step in; the linetag labels and description share one edge (30.0) in a folder kanban; a bullet expandable's arrow now +0.59 (it sat in the list gutter before)
++ [X] draw a section's title at the body's font size and weight, not larger and not bold
+  + measured: title 14px weight 700 before, now 14px weight 400, matching the description; row height 17.3px before and after
++ [X] cover with Jest and Playwright
+  + Playwright: `story-sections.spec.ts` covers folding, independence, persistence, keyboard, nesting and counts
+    + contracted at load, one opens alone, and the same names in two stories are independent
+    + kept across a re-parse and a windowed card scrolled away
+    + bullets plain in a story with sections and expandable in one without
+    + heading row and arrow click, keyboard and aria, deeper headings nested, Next task and caret force open
+    + document view with `#`/`##` never folding, pie and task counts
+  + Playwright: `story-sections.prod.spec.ts` checks a heading click asks the editor to move nowhere
+  + Playwright: `card-edges.spec.ts` checks arrow ink within 1px of the description and linetag ink, and the title at body size and normal weight
+  + Jest: `StorySection.test.tsx`, `storysectionops.test.ts`, `progressops.test.ts`
+  + fixed: the progress pie and `taskCountOf` skipped every heading, so a story whose tasks sit in its sections showed no pie; sections of the story now count (1 of 3 with all three sections contracted)
+  + fixed: measured as ink on a 4x screenshot, an open section arrow sat 2.1px left of the description text (the closed one 0.1px right); a 2px paint shift when open puts both within 1px, for list item arrows too
+
+#### Review
+
++ acceptance: a board story with sections shows its title, linetags, description and one closed arrow per section
++ acceptance: a build target line below a story with sections is drawn once, in the gap between the two cards, and never inside a card
++ acceptance: a board with no build target line in its file shows no build line
+
+#### Background
+
++ decision 2026-11-30 (operator): the expandables apply at the section level, and every section is collapsed until the reader opens it
++ decision 2026-11-30 (operator): section titles look like normal text, not bold, and their arrow glyphs line up with the description and the linetags
++ builds on: `ExpandableListItem.tsx` and its `view_expanded_ids` state, and [Collapse sub-bullets into expandables](?nt_ref=collapse-sub-bullets-into-expandables)
++ builds on: `readDivider` and `computeHeadingEndBody` in `convertMdastToNoteHierarchy.ts`
++ cause, read from the code: a divider takes the depth of the nearest heading above it, which is a section heading once a story has sections
+
+
+### Clear the virtual caret when its line is gone [](?tokens_estimated=4&sent=go-20261130&status=code-review)
+
+The virtual caret is sometimes left behind in a story: when Show less hides the text it sits in, and when the story is no longer highlighted. Once done, the caret goes whenever its line is hidden or its story is deselected.
+
+#### Questions
+
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: the viewer never moves or clears the editor's own caret; the virtual caret mirrors it, so it is held off until the editor's selection or text next changes, and a later editor move shows it again
+
+#### Tasks
+
++ [X] remove the virtual caret when Show less hides the line holding it
+  + driven in a browser: a caret in a section or nested heading low in an opened card is gone after Show less (0 drawn, body at its top), stays gone after Show more, and returns when the editor next moves; a caret in the story's own title or a visible section is kept
+  + a caret is never drawn where a clipping ancestor inside the card or a closed fold hides its text, and scrolling the page does not drop it
+  + the caret is held off until the editor moves, so Show more does not bring it back; a line still visible keeps its caret
++ [X] remove it when a section or bullet holding it is contracted
+  + the toggle drops the caret first, so a fold the caret held open now closes
++ [X] remove it when the story is deselected, by clicking off it or by any other way its highlight goes
+  + the caret is drawn only for the story the view highlights and shows, and the background click now holds the clear in every nested view level
++ [X] cover with Playwright
+  + Jest is in: `VirtualCaret.test.tsx`, `StorySection.test.tsx`
+  + `virtual-caret-hidden-lines.spec.ts`: Show less drops it and Show more does not restore it, the editor moving draws it again, a contracted fold drops it and closes, a line still visible keeps it, a click on the board background drops it, it moves with the editor to another story, and a page scroll keeps it on its line
+
+#### Review
+
++ acceptance: after Show less hides the caret's line, no virtual caret is drawn anywhere, and Show more does not bring it back
++ acceptance: after the story loses its highlight, no virtual caret is drawn
+
+#### Background
+
++ decision 2026-11-30 (operator): where the text holding the caret is hidden, or the story is deselected, the virtual caret is removed altogether
+
+
+### Drag the build target line written in the file [](?tokens_estimated=8&sent=go-20261130&status=code-review)
+
+Some columns show an older build line at the top, worked out from sent tags, and some do not, which is confusing. Some show both it and the build target line written in the file. Dragging the older line writes sent tags, which no longer decide what a coordinator builds.
+
++ background: a coordinator builds what sits above the build target line written in the file, and a sent tag grants nothing
++ background, read from the code: the older line is drawn only where the host lists the board and the cards are in file order, and on a board with nothing left to build it sits at the top or at the ship line
++ decision 2026-11-30 (operator): dragging the build target line moves the build target line
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: the older build line and its idle form are no longer drawn on any board; the build target line and the ship line stay
++ builds on: [[draggable-build-line]], whose drag, ghost, confirm and keyboard controls move the written line instead
++ [X] stop drawing the older build line and its idle form, in columns, rows, windowed groups and the document view
++ [X] make the written build target line draggable, by pointer and by keyboard, with the same ghost and confirm
+  + never above the ship line or a story in flight, as decided 2026-11-19
+  + `DraggableBuildTargetLine` in `BoardLines.tsx` mounts `useBuildLineControls` on the written divider, in the one slot `BuildLineDrag.line_slot` names; a board the host does not list draws the line without a drag
+  + driven in a real extension host: a keyboard move and a pointer drag each confirmed and read back from the editor (the test host keeps its files in memory, so the write to a real disk is not yet seen), with no second build line drawn
++ [X] move the line in the file on confirm, its own text and linetags unchanged, with two blank lines either side
+  + no sent tag is written or removed, and no other text changes
+  + `planBoardMove` in `coordinatorops.ts` replaces the blank runs the line leaves and joins and nothing else; it refuses a drop whose story above is no longer the one the view saw (`after_id`), a board with no line, and a drop above the floor
+  + the older `sent`, `unsent` and delegated rules, `isBuildable` and the tag-writing code are removed; a story's state is now `built`, `parked`, `flight` or `open`
++ [X] correct the confirm's count and words to what the written line builds
++ [X] correct the header comments and the guide where they describe the older line or the old drag
++ [X] read a `### ` heading or a divider line inside fenced code as code, so the line is never written into a code block
++ [X] update the Jest and Playwright cases for the older line and the old drag, and cover the new one
+  + done: `coordinatorops.test.ts`, `BoardLineCommands.test.ts` and `board-lines-real-host.spec.ts` (the plan's cases, a keyboard move, a pointer drag)
+  + still asserting the older line or the tag-writing drag: `boardlineops.test.ts`, `BoardLines.test.tsx`, parts of `dividerops.test.ts`, the board-lines cases in `AgentAnalyser.test.ts`, and `board-lines.spec.ts`
+
+
+### Even card margins and shorter body ratios [](?tokens_estimated=3&sent=go-20261130&status=code-review)
+
+A story's description, its first paragraph, has smaller left and right margins than its linetags and bullet lists, so columns look uneven and the text is harder to read. The target body ratio also offers nothing shorter than 1 : 1.
+
++ decision 2026-11-30 (operator): the description is indented left and right by the same amount as everything else in the story
++ decision 2026-11-30 (operator): the target body ratio also offers 1 : 0.6 and 1 : 0.8, above the present options
++ decision 2026-11-30 (operator): the default target body ratio is 1 : 1; a saved ratio keeps its value
++ [X] give the description the same left and right indent as the rest of the story
+  + the description lines up with the title, the linetags and the first bullet
+  + cause: a markdown card's body sits in an unclassed wrapper div, so the column card's `> .body` rule (16px inset) never matched it; the body fell back to a 0.4em inset (5.6px) against the headline's 16px and the linetags' 1em (14px)
+  + fix: in a column card the body takes the headline's 16px inset on both sides (`> div > .body`) and the linetags take 16px, so one inset serves paragraphs, lists and linetags
+  + measured in a headless browser, columns, left edges in px before to after (title 834): description 823.6 to 834, linetag label 832 to 834, expandable chevron 823.8 to 834.2, task checkbox 823.4 to 833.8, bullet text 841.8 to 852.2; description right limit 1578.4 to 1568 (title content edge 1567)
+  + rows orientation measured the same: description, linetag label and chevron all at the title's left edge; document and line views are outside the column rule
+  + a plain bullet's disc marker inks about 3px inside the edge, the disc's own side bearing; chevrons and checkboxes start on it
++ [X] add 1 : 0.6 and 1 : 0.8 to the target body ratio options, shortest first
++ [X] make 1 : 1 the default ratio everywhere the default is declared or described
++ [X] add a CHANGELOG line for the new default and options
++ decision 2026-11-30 (operator): the fade behind Show more must not knock out the card's rounded corners, by indenting it a little or by giving it matching corners
++ [X] stop the Show more fade covering the card's rounded corners, without indenting it as far as the text
+  + the fade's corners clear the card's border, so no corner shows darker than the unfaded card
+  + bottom fade now rounds its bottom corners to the card's inner radius (8px less the border); measured at 4x in light and dark: corner border pixels differing from the unfaded card 136 before the change, 0 after (317 sampled each side), the fade flush with the card's inner edge
+  + cause measured at scales 1, 1.5, 1.92 and 2 in columns: a browser snaps a 1px border to whole device pixels, so a fade flush with the inner edge painted over a fraction of the border (4 to 8 differing border and outside pixels at 1, 1.5 and 2, 304 to 319 at 1.92, up to 18 levels off); the corner radius was right, and the fade ended in the editor colour, which only differs from the card when a card fill is set (a 15 to 20 level step in that theme)
+  + the fade now stands 2px clear of the border on the sides and bottom with the corner radius 5px, the body is clipped to the same rounded shape so no unfaded sliver shows in the gap, and the gradient ends in the card's own fill; zero differing border and outside pixels at all four scales in the harness, a three-background dark and a light theme, single and folder boards, columns and rows
++ [X] update the Jest and Playwright cases that assume the old margins, options or default, and cover the new ones
+  + `card-edges.spec.ts`: title, description, linetag rows and section row share one left and right edge in columns and rows, and the document view keeps its own indent per level
+  + `show-more-fade-corners.spec.ts`: the fade's bottom corners equal the card's inner radius less its inset in columns, rows, a windowed group, focused and not, and screenshots against the card without the fade show no changed pixel on or outside the border at four scales in three themes (the old geometry-only assertions passed with the fault because they read boxes, not the snapped border)
+  + `kanban-card-ratio.spec.ts`: options 0.6 and 0.8 first, 1 : 1 default, a saved 1.4 kept; Jest in `columnwidthops.test.ts`, `SettingsViewDrawer.test.tsx`, `settings.test.ts`
+  + updated for the new shape: `list-bullets`, `checkbox-toggle`, `card-task-framing` (plain lines around the task, since a contracted story no longer clips), `drill-expand-persists` (its children are sections now), `sticky-card` (the drag row sits before the default card type)
+
+
+### Collapse sub-bullets into expandables [](?tokens_estimated=10&sent=go-20261130&status=code-review)
+
+A story with nested bullet lists shows every level at once, so a reader sees a wall of bullets. The story should read as its description followed by a list of neat expandables.
+
++ decision 2026-11-30 (operator): a bullet that has sub-bullets becomes an expandable, with the arrow the other card types use
++ decision 2026-11-30 (operator): every expandable is contracted by default
++ decision 2026-11-30 (operator): a list without sub-bullets is drawn with regular bullets, as now
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: the rule holds bullet by bullet and at every depth, so a bullet without sub-bullets keeps its regular bullet beside an expandable one
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: it applies to a story's body in every view, not only on a board
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: a caret in a contracted bullet, or a Next task inside one, opens the bullets above it so the line is seen
++ [X] draw a bullet that has sub-bullets as a contracted expandable, with its checkbox kept
+  + built in `ExpandableListItem.tsx`, reached from `GenericNoteWrapper` where every list item passes; the nested list is hidden with `hidden`, not unrendered, so caret framing and drag lookups still find it
+  + open state is a `view_expanded_ids` entry keyed `<item stable_id>#open` (story id plus ordinal path, never seq), never written to the file
+  + not walked in a browser, and the toggle's drag and caret behaviour is unmeasured
++ [X] hold which bullets are open per story, so a re-render or a scrolled-away card keeps them
++ [X] open the bullets above a caret or a Next task that sits in a contracted one
++ [X] keep the body clip, the windowed group heights and checkbox clicks right as a bullet opens and closes
+  + measured in a browser, a windowed 40 card group and a plain 3 card group, tall and short cards, bullets and sections: the card below moves by exactly the height change with the same gap, a short card gains Show more when its opened list overflows and loses it on closing, an opened card's body stays at the group's target height, a checkbox click edits only its own state char and leaves the fold open, and the page scroll does not move; no fault found
+  + permanent: `expandable-bullets-layout.spec.ts`
++ [X] make an expandable work from the keyboard, with its state announced
++ [X] cover with Jest and Playwright
+  + Playwright: `expandable-bullets.spec.ts` (contracted at every depth, one list opens alone, plain bullets keep their disc, task checkbox kept and separate from the arrow, keyboard and aria, state per story kept across a re-parse, caret and Next task open the bullets above), `expandable-bullets-layout.spec.ts`
+  + Jest: `ExpandableListItem.test.tsx`, `useMarkdownNoteOverflow.test.ts` (re-measures on a layout key change)
++ [X] bump the patch version if the batch has none
+
+
+### Draw board lines in one style [](?tokens_estimated=4&sent=go-20261130&status=code-review)
+
+The build target line is drawn in purple, unlike the highlight colour everything else uses, and the ship line looks unlike the lines written in the file. A line written in the file should look the way its text does.
+
++ decision 2026-11-30 (operator): build target lines use the highlight colour a highlighted story uses
++ decision 2026-11-30 (operator): the ship line uses the same visualization as the lines written in the file, dashed rather than solid
++ decision 2026-11-30 (operator): a line in the file is drawn as its text reads
+  + `---` or `___` is a single line
+  + `===` is a double line
+  + `--- -` is a dashed line
++ builds on: `DIVIDER_LINE` and `parseDividerLine` in `dividerops.ts`, and `DividerLine` in `BoardLines.tsx`
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: the opening marker decides the style, and a dashed line may close with `---`, `- ---` or `--- -`
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: the ship line's label reads "ready to push"
++ [X] draw the build target line in the highlight colour, in columns and rows
++ [X] read `---`, `___`, `===` and `--- -` divider lines and draw each as single, single, double and dashed
+  + the same forms in the extension's board reader and in move-to-done
++ [X] draw the ship line as a labelled dashed rule, in columns and rows
++ [X] update the Divider lines section of `AUTHORING_GUIDE.md`
++ decision 2026-11-30 (operator): a line's label is transparent, so whatever the column's background is shows through it
++ [X] draw the label with no background of its own, the rule stopping either side of it
++ [X] update the Jest and Playwright cases that assert the old colour and styles, and cover the new forms
++ [X] bump the patch version
+
+
 ### Standard card body height and a body display setting [](?tokens_estimated=14&sent=20261130T105916Z-40171f&status=code-review)
 
 On a board of cards every clipped card is cut to one standard height, which makes a regular grid but hides the wrong thing. A story with a long title and a long block of linetags spends that height before its body starts, so its card shows almost none of the story. Cards also open at the next incomplete task, which is a good idea but not what every user wants to see. The standard height should be the body's, so a card with a long title or long linetags simply stands taller, and the card should open at the top of the story unless the user asks for the next task.
@@ -236,6 +575,10 @@ On a board with ready stories at the top, the dashed ship line sits below them b
   + `board-lines-real-host.spec.ts` moves the line on a real extension host and reads the saved board before and after, in both directions
 + [X] bump the patch version
   + 0.4.57
++ decision 2026-11-30 (operator): sent back, not shipped, because dragging the line does not move the build target line
++ decision 2026-11-30: this story ships with [[drag-the-build-target-line-written-in-the-file]], which is now delivered, so the drag moves the line written in the file
++ [X] dragging moves the build target line written in the file, delivered by [[drag-the-build-target-line-written-in-the-file]]
+  + evidence: `board-lines.spec.ts` (pointer drag, keyboard, confirm wording, spinner then message, refusal) and `board-lines-real-host.spec.ts` (the saved file read back after a key move and a pointer drag) pass
 + manual: drag the build line on a project board in VS Code and confirm the coordinator starts the stories
 
 

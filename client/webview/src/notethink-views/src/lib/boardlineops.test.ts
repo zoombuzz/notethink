@@ -1,11 +1,11 @@
-import { boardLineSlots, boardLineSlotsForNotes, buildLineDragFor, buildLineDragForNotes, hasAnyBoardLine, hasBoardStories, previewBuildMove, storyKeysForNotes } from './boardlineops';
+import { boardLineSlots, boardLineSlotsForNotes, buildLineDragFor, buildLineDragForNotes, hasAnyBoardLine, hasBoardStories, storyKeysForNotes } from './boardlineops';
 import type { ActivityBoardLines } from '../types/AgentActivity';
 import type { NoteProps } from '../types/NoteProps';
 
 const BOARD_PATH = 'demo/docstech/users/dev/todo.md';
 
 function board(build_after: number, ship_after: number, ids = ['a', 'b', 'c', 'd', 'e'], floor_after = ship_after): ActivityBoardLines {
-    return { doc_path: BOARD_PATH, story_ids: ids, story_titles: ids.map(id => id.toUpperCase()), story_states: ids.map(() => 'unsent'), build_after, ship_after, floor_after };
+    return { doc_path: BOARD_PATH, story_ids: ids, story_titles: ids.map(id => id.toUpperCase()), build_after, ship_after, floor_after };
 }
 
 function keys(...ids: string[]): Array<{ doc_path: string; id: string }> {
@@ -13,59 +13,44 @@ function keys(...ids: string[]): Array<{ doc_path: string; id: string }> {
 }
 
 describe('boardLineSlots', () => {
-    it('places a line after the last card at or above it', () => {
+    it('draws the ship line after the last card at or above it, and never the written build target line, which is a divider drawn by its notes', () => {
         const slots = boardLineSlots(keys('a', 'b', 'c', 'd', 'e'), [board(4, 2)]);
         expect(slots[2]).toEqual(['ship']);
-        expect(slots[4]).toEqual(['build']);
-        expect(slots.flat()).toHaveLength(2);
+        expect(slots.flat()).toEqual(['ship']);
     });
 
-    it('stacks both lines in one slot, ship first, when nothing is left to build below the ship line', () => {
-        const slots = boardLineSlots(keys('a', 'b', 'c'), [board(2, 2)]);
-        expect(slots[2]).toEqual(['ship', 'idle']);
+    it('draws the ship line alone in its gap when the build target line is written there too', () => {
+        expect(boardLineSlots(keys('a', 'b', 'c'), [board(2, 2)]).map(slot => slot.join('+'))).toEqual(['', '', 'ship', '']);
+        expect(boardLineSlots(keys('a', 'b', 'c'), [board(3, 2)]).map(slot => slot.join('+'))).toEqual(['', '', 'ship', '']);
     });
 
-    it('draws the build line itself, not the idle line, in the ship line gap when stories below it are left to build', () => {
-        expect(boardLineSlots(keys('a', 'b', 'c'), [board(3, 2)]).map(slot => slot.join('+'))).toEqual(['', '', 'ship', 'build']);
+    it('draws the ship line last in a group whose cards all sit above it', () => {
+        const slots = boardLineSlots(keys('a', 'b'), [board(4, 2)]);
+        expect(slots[2]).toEqual(['ship']);
     });
 
-    it('draws a line last in a group whose cards all sit above it', () => {
-        const slots = boardLineSlots(keys('a', 'b'), [board(4, 0)]);
-        expect(slots[2]).toEqual(['build']);
+    it('draws the ship line first in a group whose cards all sit below it', () => {
+        const slots = boardLineSlots(keys('d', 'e'), [board(2, 2)]);
+        expect(slots[0]).toEqual(['ship']);
     });
 
-    it('draws a line first in a group whose cards all sit below it', () => {
-        const slots = boardLineSlots(keys('d', 'e'), [board(2, 0)]);
-        expect(slots[0]).toEqual(['build']);
-    });
-
-    it('draws nothing in an empty group and no ship line for a line that marks no story', () => {
+    it('draws nothing in an empty group and no ship line for a board whose first story has not passed the gate', () => {
         expect(hasAnyBoardLine(boardLineSlots([], [board(2, 2)]))).toBe(false);
-        expect(boardLineSlots(keys('a', 'b'), [board(2, 0)]).flat()).toEqual(['build']);
+        expect(boardLineSlots(keys('a', 'b'), [board(2, 0)]).flat()).toEqual([]);
     });
 
-    it('draws the idle line before the first story card when the board has nothing to build', () => {
-        const slots = boardLineSlots(keys('a', 'b'), [board(0, 0)]);
-        expect(slots[0]).toEqual(['idle']);
-        expect(slots.flat()).toHaveLength(1);
+    it('stacks the top line under a ship line that falls before the first card, for a board with no line written', () => {
+        const bare = (ship_after: number): ActivityBoardLines => ({ ...board(0, ship_after), build_after: undefined });
+        expect(boardLineSlots(keys('d', 'e'), [bare(3)])[0]).toEqual(['ship', 'top']);
+        expect(boardLineSlots(keys('a', 'b', 'c'), [bare(2)]).map(slot => slot.join('+'))).toEqual(['top', '', 'ship', '']);
     });
 
-    it('draws the idle line before the first story card of each group, whichever stories it holds', () => {
-        expect(boardLineSlots(keys('c', 'd'), [board(0, 0)])[0]).toEqual(['idle']);
-        expect(boardLineSlots([undefined, ...keys('d', 'e')], [board(0, 0)])[1]).toEqual(['idle']);
-    });
-
-    it('stacks the idle line under a ship line that also falls before the first card', () => {
-        expect(boardLineSlots(keys('d', 'e'), [board(3, 3)])[0]).toEqual(['ship', 'idle']);
-        expect(boardLineSlots(keys('a', 'b', 'c'), [board(2, 2)]).map(slot => slot.join('+'))).toEqual(['', '', 'ship+idle', '']);
-    });
-
-    it('never draws the build line above the ship line, even from a board entry that reports it so', () => {
+    it('draws the ship line wherever the build target line is written, even above it', () => {
         const slots = boardLineSlots(keys('a', 'b', 'c'), [board(0, 2)]);
-        expect(slots.map(slot => slot.join('+'))).toEqual(['idle', '', 'ship', '']);
+        expect(slots.map(slot => slot.join('+'))).toEqual(['', '', 'ship', '']);
     });
 
-    it('draws no idle line for a view with no matching board, one out of board order or an entry with no positions', () => {
+    it('draws no line for a view with no matching board or one out of board order', () => {
         expect(hasAnyBoardLine(boardLineSlots(keys('a', 'b'), []))).toBe(false);
         expect(hasAnyBoardLine(boardLineSlots([{ doc_path: 'other/todo.md', id: 'a' }], [board(0, 0)]))).toBe(false);
         expect(hasAnyBoardLine(boardLineSlots(keys('b', 'a'), [board(0, 0)]))).toBe(false);
@@ -77,8 +62,9 @@ describe('boardLineSlots', () => {
 
     it('steps over cards that are not stories of the board and places by the story cards', () => {
         const mixed = [undefined, ...keys('a'), { doc_path: 'other/todo.md', id: 'zzz' }, ...keys('b', 'c')];
-        const slots = boardLineSlots(mixed, [board(2, 0)]);
-        expect(slots[4]).toEqual(['build']);
+        const slots = boardLineSlots(mixed, [board(2, 2)]);
+        expect(slots[4]).toEqual(['ship']);
+        expect(slots.flat()).toEqual(['ship']);
     });
 
     it('draws nothing for a view showing no story of a listed board', () => {
@@ -86,20 +72,20 @@ describe('boardLineSlots', () => {
         expect(hasAnyBoardLine(boardLineSlots(keys('a'), []))).toBe(false);
     });
 
-    it('reads a board entry with no positions as having no lines', () => {
+    it('reads a board entry with no positions as having no ship line and no written build target line, so only the top line shows', () => {
         const bare = { doc_path: BOARD_PATH, story_ids: ['a', 'b'] } as unknown as ActivityBoardLines;
-        expect(hasAnyBoardLine(boardLineSlots(keys('a', 'b'), [bare]))).toBe(false);
+        expect(boardLineSlots(keys('a', 'b'), [bare]).flat()).toEqual(['top']);
     });
 
     it('matches a document path spelled with a leading dot-slash', () => {
-        const slots = boardLineSlots([{ doc_path: `./${BOARD_PATH}`, id: 'a' }, { doc_path: BOARD_PATH, id: 'b' }], [board(1, 0)]);
-        expect(slots[1]).toEqual(['build']);
+        const slots = boardLineSlots([{ doc_path: `./${BOARD_PATH}`, id: 'a' }, { doc_path: BOARD_PATH, id: 'b' }], [board(1, 1)]);
+        expect(slots[1]).toEqual(['ship']);
     });
 
     it('uses the first board that holds a card when the view mixes boards', () => {
         const other = { ...board(1, 1), doc_path: 'other/todo.md' };
         const slots = boardLineSlots([{ doc_path: 'other/todo.md', id: 'a' }, ...keys('b')], [board(2, 2), other]);
-        expect(slots[2]).toEqual(['ship', 'idle']);
+        expect(slots[2]).toEqual(['ship']);
         expect(slots[0]).toEqual([]);
     });
 });
@@ -110,19 +96,19 @@ describe('boardLineSlots with a repeated story id', () => {
     it('keeps the lines and tells the two stories apart by order', () => {
         const slots = boardLineSlots(keys('a', 'dup', 'b', 'dup', 'c'), [repeated(4, 2)]);
         expect(slots[2]).toEqual(['ship']);
-        expect(slots[4]).toEqual(['build']);
+        expect(slots.flat()).toEqual(['ship']);
     });
 
     it('places a line between the two stories that share an id', () => {
-        const slots = boardLineSlots(keys('a', 'dup', 'b', 'dup', 'c'), [repeated(3, 0)]);
-        expect(slots[3]).toEqual(['build']);
+        const slots = boardLineSlots(keys('a', 'dup', 'b', 'dup', 'c'), [repeated(3, 3)]);
+        expect(slots[3]).toEqual(['ship']);
         expect(slots.flat()).toHaveLength(1);
     });
 
     it('keeps the lines when the repeated stories sit side by side or are shown only once', () => {
-        const side_by_side = board(2, 0, ['dup', 'dup', 'b']);
-        expect(boardLineSlots(keys('dup', 'dup', 'b'), [side_by_side])[2]).toEqual(['build']);
-        expect(boardLineSlots(keys('dup', 'b'), [side_by_side])[1]).toEqual(['build']);
+        const side_by_side = board(2, 2, ['dup', 'dup', 'b']);
+        expect(boardLineSlots(keys('dup', 'dup', 'b'), [side_by_side])[2]).toEqual(['ship']);
+        expect(boardLineSlots(keys('dup', 'b'), [side_by_side])[1]).toEqual(['ship']);
     });
 
     it('still draws nothing when the cards are out of board order', () => {
@@ -142,17 +128,17 @@ describe('story notes', () => {
 
     it('draws the lines among notes through their story ids', () => {
         const notes = [story('A', { seq: 1 }), story('B', { seq: 2 }), story('C', { seq: 3 })];
-        const slots = boardLineSlotsForNotes(notes, [board(2, 0, ['a', 'b', 'c'])]);
-        expect(slots[2]).toEqual(['build']);
+        const slots = boardLineSlotsForNotes(notes, [board(2, 2, ['a', 'b', 'c'])]);
+        expect(slots[2]).toEqual(['ship']);
     });
 
     it('lays a divider a story carries in the gap after it, after any board line there, with or without a listed board', () => {
-        const divider = { label: 'build target', build_target: true, depth: 3, position: { start: { offset: 50, line: 5 }, end: { offset: 55, line: 5 } } };
+        const divider = { label: 'build target', style: 'double' as const, build_target: true, depth: 3, position: { start: { offset: 50, line: 5 }, end: { offset: 55, line: 5 } } };
         const at = (offset: number): Partial<NoteProps> => ({ depth: 3, position: { start: { offset, line: offset / 10 }, end: { offset: offset + 5, line: offset / 10 } } });
         const file_dividers = [divider];
         const notes = [story('A', { seq: 1, file_dividers, ...at(10) }), story('B', { seq: 2, file_dividers, ...at(60) }), story('C', { seq: 3, file_dividers, ...at(80) })];
         expect(boardLineSlotsForNotes(notes, [])[1]).toEqual([divider]);
-        expect(boardLineSlotsForNotes(notes, [board(1, 0, ['a', 'b', 'c'])])[1]).toEqual(['build', divider]);
+        expect(boardLineSlotsForNotes(notes, [board(1, 1, ['a', 'b', 'c'])])[1]).toEqual(['ship', divider]);
         expect(boardLineSlotsForNotes(notes, [])[0]).toEqual([]);
     });
 
@@ -205,26 +191,5 @@ describe('buildLineDragFor', () => {
     it('is built from the story notes of a view', () => {
         const notes = [story('A', { seq: 1 }), story('B', { seq: 2 })];
         expect(buildLineDragForNotes(notes, [board(2, 0, ['a', 'b'])])?.gaps).toHaveLength(3);
-    });
-});
-
-describe('previewBuildMove', () => {
-    const states = (...list: string[]): ActivityBoardLines => ({ ...board(0, 2, ['a', 'b', 'c', 'd', 'e']), story_states: list as ActivityBoardLines['story_states'] });
-
-    it('counts only the stories below the ship line', () => {
-        expect(previewBuildMove(states('built', 'built', 'unsent', 'unsent', 'unsent'), 3)).toEqual({ count: 1, parked: [] });
-        expect(previewBuildMove(states('built', 'built', 'unsent', 'unsent', 'unsent'), 5)).toEqual({ count: 3, parked: [] });
-    });
-
-    it('counts a story already sent or in flight, and leaves out a built story below the ship line', () => {
-        expect(previewBuildMove(states('built', 'built', 'sent', 'flight', 'built'), 5)).toEqual({ count: 2, parked: [] });
-    });
-
-    it('names each parked story it will not build, and does not count it', () => {
-        expect(previewBuildMove(states('built', 'built', 'parked', 'unsent', 'parked'), 5)).toEqual({ count: 1, parked: ['C', 'E'] });
-    });
-
-    it('is nothing to build for a drop at the ship line', () => {
-        expect(previewBuildMove(states('built', 'built', 'unsent', 'unsent', 'unsent'), 2)).toEqual({ count: 0, parked: [] });
     });
 });

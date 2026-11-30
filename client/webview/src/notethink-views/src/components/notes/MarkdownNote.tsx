@@ -15,6 +15,7 @@ import view_specific_styles from "../../components/ViewRenderer.module.scss";
 export default memo(function MarkdownNote(props: NoteProps): ReactElement {
     const note_ref = useRef<HTMLDivElement>(null);
     const body_ref = useRef<HTMLDivElement>(null);
+    const show_less_ref = useRef(false);
     // top-level = direct child of the parent context note
     const parent_seq = props.parent_notes?.length ? props.parent_notes[props.parent_notes.length - 1].seq : undefined;
     const is_top_level = parent_seq !== undefined && parent_seq === props.display_options?.parent_context_seq;
@@ -32,7 +33,8 @@ export default memo(function MarkdownNote(props: NoteProps): ReactElement {
     const is_dragging = props.display_options?.provided?.draggableProps?.style !== undefined
         && props.display_options?.provided?.draggableProps?.style !== null
         && (props.display_options.provided.draggableProps.style as Record<string, unknown>).position === 'fixed';
-    const overflow_state = useMarkdownNoteOverflow(body_ref, is_top_level, props.display_options?.card_target_height, props.display_options?.body_target_height);
+    const layout_key = props.display_options?.view_expanded_ids?.join('|');
+    const overflow_state = useMarkdownNoteOverflow(body_ref, is_top_level, props.display_options?.card_target_height, props.display_options?.body_target_height, layout_key);
     // manual expand lives in the view's view_expanded_ids keyed by stable_id, surviving a remount but resetting on a rename
     const manually_expanded = isNoteManuallyExpanded(props);
     const auto_expand = props.display_options?.settings?.autoExpandFocusedNote;
@@ -55,6 +57,8 @@ export default memo(function MarkdownNote(props: NoteProps): ReactElement {
         body_raw: props.body_raw,
         caret_offset: props.display_options?.caret_offset as number | undefined,
         body_display: props.display_options?.settings?.bodyDisplay,
+        layout_key,
+        show_less_ref,
     });
     // memoized to limit markdown parsing; strips linetag link nodes from MDAST since visible badges are appended separately
     const memoized_headline = useMemo(() => {
@@ -90,7 +94,7 @@ export default memo(function MarkdownNote(props: NoteProps): ReactElement {
                 <div className={view_specific_styles.showLessBar}>
                     <span
                         className={view_specific_styles.readMoreToggle}
-                        onClick={(e) => { e.stopPropagation(); dispatchNoteExpanded(props, false); }}
+                        onClick={(e) => { e.stopPropagation(); show_less_ref.current = true; dispatchNoteExpanded(props, false); }}
                         role="button"
                     >Show less</span>
                 </div>

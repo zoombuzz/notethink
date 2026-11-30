@@ -1,5 +1,6 @@
-import type { ActivityBoardLines, ActivityCoordinator, ActivityCoordinatorStory, BoardStoryState } from '../types/AgentActivity';
+import type { ActivityBoardLines, ActivityCoordinator, ActivityCoordinatorStory } from '../types/AgentActivity';
 import type { TextChange } from './editops';
+import { fencedLineFlags } from './fenceops';
 import type { ResolvedRegistryAgent } from './agentregistryops';
 import type { StoryDocument } from './agentstorybindingops';
 
@@ -40,23 +41,19 @@ export const ENVELOPE_SENDER = 'notethink';
 export const ENVELOPE_SENDER_KIND = 'operator';
 export const ENVELOPE_VERSION = 0;
 
-const STORY_HEADING = /^### (.*)$/;
-// a `--- label ---` divider line, which ends the story above it; mirrors the webview's DIVIDER_LINE
-const DIVIDER_LINE = /^---[ \t]+(\S.*?)[ \t]+---[ \t]*(\[\]\(\?[^)]*\))?[ \t]*$/;
-const LINETAG_PATTERN = /\[\]\(\?([^)]*)\)/g;
+export const STORY_HEADING = /^### (.*)$/;
+// a divider line in any of the webview's four forms, which ends the story above it; mirrors the webview's DIVIDER_LINE
+export const DIVIDER_LINE = /^(?:---[ \t]+-[ \t]+(\S.*?)[ \t]+(?:-[ \t]+---|---(?:[ \t]+-)?)|---[ \t]+(\S.*?)[ \t]+---|___[ \t]+(\S.*?)[ \t]+___|===[ \t]+(\S.*?)[ \t]+===)[ \t]*(\[\]\(\?[^)]*\))?[ \t]*$/;
+export const LINETAG_PATTERN = /\[\]\(\?([^)]*)\)/g;
 const OPEN_TASK = /^\s*[+*-]\s+\[ \]/;
 const OPEN_QUESTION_LINE = /^\s*\+ open question(\s*\([^)]*\))?:/;
 const BLOCKED_NOTE_LINE = /^\s*\+ blocked\b[^:]*:/;
-
-// the id prefix of a story another repository's coordinator delegated to this board
-const DELEGATED_ID_PREFIX = 'delegated-';
 
 // statuses that wait on the operator, so a coordinator does not pick them up, and that have passed the release gate
 const REVIEW_STATUSES = ['code-review', 'testing'];
 
 /**
  * One story of a board as the build and ship lines see it.
- * - sent: whether the heading carries a `sent` linetag, which a coordinator's envelope writes when it hands the story over
  * - markers: the machines a `coord=` linetag names as allowed to build the story, none when it carries no tag
  * - open_question: whether the story holds an unanswered `+ open question` line
  * - blocked: whether the story holds a `+ blocked` note
@@ -64,7 +61,6 @@ const REVIEW_STATUSES = ['code-review', 'testing'];
  * - line: the story's heading line as written
  */
 export interface BoardStory extends ActivityCoordinatorStory {
-    sent: boolean;
     markers: string[];
     open_question: boolean;
     blocked: boolean;
@@ -127,7 +123,8 @@ export function isCoordinatorEntry(entry: Pick<ResolvedRegistryAgent, 'agent_kin
     return kind === '' || kind === COORDINATOR_AGENT_KIND;
 }
 
-function slugify(text: string): string {
+/** Lowercase kebab-case: non-alphanumeric runs become one hyphen, leading and trailing hyphens stripped */
+export function slugify(text: string): string {
     return text.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
@@ -153,20 +150,56 @@ function taskText(line: string): string {
 }
 
 /**
- * Every `###` story of a board, top to bottom; a story runs to the next heading or divider line. An
- * unticked task tagged `delegate=<repo>` is an open convoy on its story, and one tagged `work=manual`
- * is an operator step; a ticked task is neither.
+ * A build target line written in a board.
+ * - after: how many stories sit above it
+ * - start / end: where its own text sits in the board, before any line break
  */
+export interface BuildTargetLine {
+    after: number;
+    start: number;
+    end: number;
+}
+
+// the label that makes a divider the build target line
+const BUILD_TARGET_LABEL = 'build target';
+
+/** whether a divider line is the build target line: its label in any case, or its `divider=build-target` linetag with either notethink prefix */
+function isBuildTargetLine(line: string): boolean {
+    const match = DIVIDER_LINE.exec(line);
+    if (!match) { return false; }
+    const label = match[1] ?? match[2] ?? match[3] ?? match[4];
+    const params = linetagParams(line);
+    return label.trim().toLowerCase() === BUILD_TARGET_LABEL || params.nt_divider === 'build-target' || params.ng_divider === 'build-target';
+}
+
+/** every `###` story of a board, top to bottom (see parseBoardLayout) */
 export function parseBoardStories(text: string): BoardStory[] {
+    return parseBoardLayout(text).stories;
+}
+
+/**
+ * The stories of a board and the build target lines written between them, top to bottom. A story runs to
+ * the next heading or divider line. An unticked task tagged `delegate=<repo>` is an open convoy on its
+ * story, and one tagged `work=manual` is an operator step; a ticked task is neither. A line break may be
+ * `\n` or `\r\n`.
+ */
+export function parseBoardLayout(text: string): { stories: BoardStory[]; build_targets: BuildTargetLine[] } {
     const stories: BoardStory[] = [];
+    const build_targets: BuildTargetLine[] = [];
     let current: BoardStory | undefined;
     let offset = 0;
-    for (const line of text.split('\n')) {
+    const raws = text.split('\n');
+    const fenced = fencedLineFlags(raws.map(raw => (raw.endsWith('\r') ? raw.slice(0, -1) : raw)));
+    for (const [index, raw] of raws.entries()) {
+        const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
         const line_start = offset;
-        offset += line.length + 1;
+        offset += raw.length + 1;
+        // fenced code is the body of the story above it, never structure
+        if (fenced[index]) { continue; }
         const heading = STORY_HEADING.exec(line);
         if (DIVIDER_LINE.test(line)) {
             current = undefined;
+            if (isBuildTargetLine(line)) { build_targets.push({ after: stories.length, start: line_start, end: line_start + line.length }); }
         } else if (heading) {
             const params = linetagParams(line);
             const title = clip(heading[1].replace(LINETAG_PATTERN, '').trim());
@@ -176,7 +209,6 @@ export function parseBoardStories(text: string): BoardStory[] {
                 status: params.status ?? '',
                 convoys: [],
                 operator_steps: [],
-                sent: params.sent !== undefined,
                 markers: (params.coord ?? '').split(',').map(host => host.trim()).filter(host => host.length > 0),
                 open_question: false,
                 blocked: false,
@@ -196,7 +228,7 @@ export function parseBoardStories(text: string): BoardStory[] {
             }
         }
     }
-    return stories;
+    return { stories, build_targets };
 }
 
 /**
@@ -204,47 +236,10 @@ export function parseBoardStories(text: string): BoardStory[] {
  * git. Every field is optional: with none, the lines come from the board's text alone.
  * - ready_ids: the stories of a ready marker that is not yet pushed, empty once it is
  * - in_flight: the stories the coordinator's assignment ledger shows in flight
- * - waiting_questions: the texts of the coordinator's open questions, which park the stories they name
- * - machine: the machine the coordinator builds on, when known, which a `coord=` tag is checked against
  */
 export interface BoardLineFacts {
     ready_ids?: ReadonlyArray<string>;
     in_flight?: ReadonlyArray<string>;
-    waiting_questions?: ReadonlyArray<string>;
-    machine?: string;
-}
-
-// a machine name as a `coord=` tag spells it: the first label of the host name
-function shortMachine(name: string): string {
-    return name.trim().toLowerCase().split('.')[0];
-}
-
-/** whether a story's `coord=` tag names machines that leave out this one; a tag that names none, or an unknown machine, excludes nothing */
-function excludesMachine(markers: ReadonlyArray<string>, machine: string | undefined): boolean {
-    if (markers.length === 0 || !machine) { return false; }
-    return !markers.map(shortMachine).includes(shortMachine(machine));
-}
-
-/** whether a story id appears whole in the text, a hyphen counting as part of a slug so `a-b` does not name `a` */
-function namedWhole(id: string, text: string): boolean {
-    return new RegExp(`(^|[^a-z0-9-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9-])`).test(text);
-}
-
-/**
- * Whether a coordinator left to run would build this story: it was handed over (a `sent` linetag), is a
- * delegated story (a `delegated-` id) or is the story its ledger shows in flight, and is not waiting on the
- * operator or the gate. A story at `doing` that is none of those does not count. A story at `code-review`
- * or `testing` is left out, and so is a parked one: an open question or a blocked note, an open manual
- * task, an open delegated task, an id named whole in an open question of the coordinator, or (for a story
- * that is not in flight) a `coord=` tag that leaves out the coordinator's machine.
- */
-export function isBuildable(story: Pick<BoardStory, 'id' | 'status' | 'sent' | 'open_question' | 'blocked' | 'convoys' | 'operator_steps' | 'markers'>, facts: BoardLineFacts = {}): boolean {
-    if (REVIEW_STATUSES.includes(story.status)) { return false; }
-    const in_flight = facts.in_flight?.includes(story.id) ?? false;
-    if (!in_flight && !story.sent && !story.id.startsWith(DELEGATED_ID_PREFIX)) { return false; }
-    if (!in_flight && excludesMachine(story.markers, facts.machine)) { return false; }
-    if (story.open_question || story.blocked || story.operator_steps.length > 0 || story.convoys.length > 0) { return false; }
-    return !namedWhole(story.id, (facts.waiting_questions ?? []).join('\n'));
 }
 
 /** whether a story has passed the release gate: the coordinator's unpushed ready marker names it, or it sits at `code-review` or `testing` */
@@ -253,124 +248,145 @@ export function isShippable(story: Pick<BoardStory, 'id' | 'status'>, ready_ids:
 }
 
 /**
- * How many stories sit at or above each line, 0 when a line marks none. The ship line is the end of the
+ * How many stories sit at or above the ship line, 0 when there is none. The ship line is the end of the
  * unbroken run of shippable stories from the top of the board, so everything above it has passed the
- * release gate, and it is 0 (no line) when the first story has not. The build line is the last buildable
- * story, whichever way the board is ordered between them, and never sits above the ship line: work above
- * the ship line is already built, so with nothing left to build the build line sits directly under it
- * (and is 0 when there is no ship line either).
+ * release gate, and it is 0 (no line) when the first story has not.
  */
-export function boardLinePositions(stories: ReadonlyArray<BoardStory>, facts: BoardLineFacts = {}): { build_after: number; ship_after: number } {
-    let last_buildable = 0;
-    stories.forEach((story, index) => {
-        if (isBuildable(story, facts)) { last_buildable = index + 1; }
-    });
+export function shipLinePosition(stories: ReadonlyArray<BoardStory>, facts: BoardLineFacts = {}): number {
     let ship_after = 0;
     while (ship_after < stories.length && isShippable(stories[ship_after], facts.ready_ids ?? [])) { ship_after += 1; }
-    return { build_after: Math.max(last_buildable, ship_after), ship_after };
+    return ship_after;
 }
 
-/**
- * What a story is to the build line: `built` has passed the release gate, `parked` waits on the operator,
- * a convoy or another machine (so a coordinator would not build it), `flight` is in the coordinator's
- * ledger, `sent` has been handed over (a `sent` linetag, or a delegated story), and `unsent` has not.
- */
-export function classifyStory(story: Pick<BoardStory, 'id' | 'status' | 'sent' | 'open_question' | 'blocked' | 'convoys' | 'operator_steps' | 'markers'>, facts: BoardLineFacts = {}): BoardStoryState {
-    if (isShippable(story, facts.ready_ids ?? [])) { return 'built'; }
-    const in_flight = facts.in_flight?.includes(story.id) ?? false;
-    const waiting = story.open_question || story.blocked || story.operator_steps.length > 0 || story.convoys.length > 0 || namedWhole(story.id, (facts.waiting_questions ?? []).join('\n'));
-    if (waiting || (!in_flight && excludesMachine(story.markers, facts.machine))) { return 'parked'; }
-    if (in_flight) { return 'flight'; }
-    return story.sent || story.id.startsWith(DELEGATED_ID_PREFIX) ? 'sent' : 'unsent';
+/** how many stories sit above the build target line written in a board: the lowest line when it has several, undefined when it has none */
+export function buildTargetPosition(lines: ReadonlyArray<BuildTargetLine>): number | undefined {
+    return lines.length > 0 ? lines[lines.length - 1].after : undefined;
 }
 
-/** the fewest stories that may sit above the build line once it is moved: the ship line, or the lowest story in flight, whichever is lower on the board */
+/** the fewest stories that may sit above the build target line once it is moved: the ship line, or the lowest story in flight, whichever is lower on the board */
 export function boardLineFloor(stories: ReadonlyArray<BoardStory>, facts: BoardLineFacts = {}): number {
-    let floor = boardLinePositions(stories, facts).ship_after;
+    let floor = shipLinePosition(stories, facts);
     stories.forEach((story, index) => {
         if (facts.in_flight?.includes(story.id)) { floor = Math.max(floor, index + 1); }
     });
     return floor;
 }
 
-// the length of `[](?`, which opens every linetag
-const LINETAG_OPEN_LENGTH = 4;
-
-/** the compact UTC date a `sent=go-` tag carries, such as `20261119` */
-export function goDateStamp(now: Date): string {
-    return now.toISOString().slice(0, 10).replace(/-/g, '');
-}
-
-/** the insertion that gives a story a `sent=go-<date>` linetag: into its last linetag, or a new one at the end of its heading */
-function sentTagChange(story: BoardStory, now: Date): TextChange {
-    const tag = `sent=go-${goDateStamp(now)}`;
-    const tags = [...story.line.matchAll(LINETAG_PATTERN)];
-    const last = tags[tags.length - 1];
-    if (!last) { return { from: story.line_start + story.line.length, insert: ` [](?${tag})` }; }
-    const close = (last.index ?? 0) + last[0].length - 1;
-    return { from: story.line_start + close, insert: last[1].length === 0 ? tag : `&${tag}` };
-}
-
-/** the deletions that take a story's `sent` linetag param off its heading, along with a linetag it leaves empty */
-function sentRemovalChanges(story: BoardStory): TextChange[] {
-    const changes: TextChange[] = [];
-    for (const tag of story.line.matchAll(LINETAG_PATTERN)) {
-        const params = tag[1].split('&');
-        const sent_index = params.findIndex(pair => pair === 'sent' || pair.startsWith('sent='));
-        if (sent_index < 0) { continue; }
-        const tag_start = story.line_start + (tag.index ?? 0);
-        if (params.length === 1) {
-            const spaced = (tag.index ?? 0) > 0 && story.line[(tag.index ?? 0) - 1] === ' ';
-            changes.push({ from: tag_start - (spaced ? 1 : 0), to: tag_start + tag[0].length, insert: '' });
-            continue;
-        }
-        const inner_start = tag_start + LINETAG_OPEN_LENGTH;
-        const before = params.slice(0, sent_index).reduce((length, pair) => length + pair.length + 1, 0);
-        const from = inner_start + before;
-        // the first param takes the ampersand after it, any other the one before it
-        changes.push(sent_index === 0 ? { from, to: from + params[0].length + 1, insert: '' } : { from: from - 1, to: from + params[sent_index].length, insert: '' });
-    }
-    return changes;
-}
-
 /**
- * What moving the build line to sit after `after` stories would do to a board.
- * - count: the stories below the ship line and above the drop that a coordinator will build (those it has, and those this hands over)
- * - parked: the titles of the stories in that range it will not build, which wait on the operator, a convoy or another machine
- * - changes: the heading edits that make it so, which touch nothing else in the board
+ * What moving the build target line to sit after `after` stories would do to a board.
+ * - changes: the edits that move the line's own text, which touch nothing else in the board
  */
 export interface BoardMovePlan {
-    count: number;
-    parked: string[];
     changes: TextChange[];
 }
 
+// one physical line of a board: `end` is before any line break, `next` is where the following line starts
+export interface RawLine {
+    start: number;
+    end: number;
+    next: number;
+    blank: boolean;
+    boundary: boolean;
+}
+
+// the lines of a board, each marked blank and as a boundary (a heading or divider line outside fenced code)
+export function rawLines(text: string): RawLine[] {
+    const lines: RawLine[] = [];
+    const contents: string[] = [];
+    let start = 0;
+    while (start < text.length) {
+        const newline = text.indexOf('\n', start);
+        const next = newline < 0 ? text.length : newline + 1;
+        let end = newline < 0 ? text.length : newline;
+        if (text[end - 1] === '\r') { end -= 1; }
+        const content = text.slice(start, end);
+        contents.push(content);
+        lines.push({ start, end, next, blank: content.trim().length === 0, boundary: STORY_HEADING.test(content) || DIVIDER_LINE.test(content) });
+        start = next;
+    }
+    const fenced = fencedLineFlags(contents);
+    lines.forEach((line, index) => { if (fenced[index]) { line.boundary = false; } });
+    return lines;
+}
+
+// the end of the last line that has text, scanning back from just before `index`, undefined when there is none
+export function lastTextEnd(lines: ReadonlyArray<RawLine>, index: number): number | undefined {
+    for (let i = index - 1; i >= 0; i -= 1) {
+        if (!lines[i].blank) { return lines[i].end; }
+    }
+    return undefined;
+}
+
+// the text of a build target line this host writes into a board that has none
+export const BUILD_TARGET_LINE_TEXT = '--- build target --- [](?nt_divider=build-target)';
+
 /**
- * The plan for moving the build line, or the reason it cannot move there. Every story between the ship
- * line and the drop that has not been handed over gets a `sent=go-<UTC date>` linetag, the tag an
- * operator's go adds, unless it has passed the gate or is parked. A story the move passes, between the drop
- * and the build line's current position, that was handed over loses its `sent` linetag, unless it has passed
- * the gate or is in flight; a story at or below the current build line keeps its tags. The line cannot go above
- * the ship line or a story in flight.
+ * The edit that sets `block_text` in the gap before the line at index `boundary` (the end of the text when it
+ * is -1), with exactly two blank lines either side, and no byte changed outside the blank run it joins. The
+ * line breaks of the text's first line break are kept, so a CRLF board stays CRLF.
  */
-export function planBoardMove(text: string, facts: BoardLineFacts, after: number, now: Date): BoardMovePlan | { code: 'bad_position' | 'above_floor' } {
-    const stories = parseBoardStories(text);
-    if (!Number.isInteger(after) || after < 0 || after > stories.length) { return { code: 'bad_position' }; }
-    const { ship_after, build_after } = boardLinePositions(stories, facts);
-    if (after < boardLineFloor(stories, facts)) { return { code: 'above_floor' } as const; }
-    const plan: BoardMovePlan = { count: 0, parked: [], changes: [] };
-    stories.forEach((story, index) => {
-        const state = classifyStory(story, facts);
-        if (index >= ship_after && index < after) {
-            if (state === 'parked') { plan.parked.push(story.title); return; }
-            if (state === 'built') { return; }
-            plan.count += 1;
-            if (state === 'unsent') { plan.changes.push(sentTagChange(story, now)); }
-        } else if (index >= after && index < build_after && story.sent && state !== 'flight' && state !== 'built') {
-            plan.changes.push(...sentRemovalChanges(story));
-        }
-    });
-    return plan;
+export function joinAtBoundary(text: string, lines: ReadonlyArray<RawLine>, boundary: number, block_text: string): TextChange {
+    const eol = text.includes('\r\n') ? '\r\n' : '\n';
+    const gap = eol + eol + eol;
+    const join_end = boundary < 0 ? text.length : lines[boundary].start;
+    const join_start = lastTextEnd(lines, boundary < 0 ? lines.length : boundary);
+    if (boundary >= 0) {
+        return join_start === undefined ? { from: 0, to: join_end, insert: block_text + gap } : { from: join_start, to: join_end, insert: gap + block_text + gap };
+    }
+    const trailing = join_start !== undefined && text.slice(join_start).includes('\n') ? eol : '';
+    return { from: join_start ?? 0, to: text.length, insert: (join_start === undefined ? '' : gap) + block_text + trailing };
+}
+
+/** the edit that sets `line_text` in the gap after `after` stories: joined where the next heading or divider line begins */
+function joinChange(text: string, lines: ReadonlyArray<RawLine>, stories: ReadonlyArray<BoardStory>, after: number, line_text: string): TextChange {
+    // joining: just after the text of the story above the target gap, before whatever begins the next block
+    const head = after === 0 ? -1 : lines.findIndex(entry => entry.start === stories[after - 1].line_start);
+    return joinAtBoundary(text, lines, lines.findIndex((entry, index) => index > head && entry.boundary), line_text);
+}
+
+/** the edit that writes the build target line into a board that has none, in the gap after `after` stories */
+function insertLineChanges(text: string, stories: ReadonlyArray<BoardStory>, after: number): TextChange[] {
+    return [joinChange(text, rawLines(text), stories, after, BUILD_TARGET_LINE_TEXT)];
+}
+
+/**
+ * The edits that move a build target line to the gap after `after` stories: its own text verbatim, with
+ * exactly two blank lines either side, and no byte changed outside the blank runs it leaves and joins.
+ */
+function moveLineChanges(text: string, stories: ReadonlyArray<BoardStory>, line: BuildTargetLine, after: number): TextChange[] {
+    const lines = rawLines(text);
+    const eol = text.includes('\r\n') ? '\r\n' : '\n';
+    const gap = eol + eol + eol;
+    const own = lines.findIndex(entry => entry.start === line.start);
+    const line_text = text.slice(line.start, line.end);
+    // leaving: the blank runs either side of the line become the one gap between what was above and below it
+    const above_end = lastTextEnd(lines, own);
+    const below = lines.slice(own + 1).find(entry => !entry.blank);
+    const leave: TextChange = below
+        ? (above_end === undefined ? { from: 0, to: below.start, insert: '' } : { from: above_end, to: below.start, insert: gap })
+        : { from: above_end ?? line.start, to: line.end, insert: '' };
+    const join = joinChange(text, lines, stories, after, line_text);
+    return [leave, join].sort((a, b) => a.from - b.from);
+}
+
+/**
+ * The plan for moving the board's build target line (or writing one into a board that has none), or the
+ * reason it cannot go there. The line is the one written in the board (the lowest, when there are
+ * several), and the move rewrites only its own text:
+ * no story is tagged or untagged. `after_id` is the id of the story the drop sits under (empty for the top
+ * of the board) as the view saw it, so a board that changed since is refused rather than moved by a stale
+ * count. The line cannot go above the ship line or a story in flight, and a drop where it already is changes
+ * nothing. With `insert` the board must have no line, and the plan writes one at the drop.
+ */
+export function planBoardMove(text: string, facts: BoardLineFacts, after: number, after_id?: string, insert = false): BoardMovePlan | { code: 'bad_position' | 'above_floor' } {
+    const { stories, build_targets } = parseBoardLayout(text);
+    // an insert is for a board that had no line when drawn, and a move for one that had: a stale view is refused
+    if (!Number.isInteger(after) || after < 0 || after > stories.length || (build_targets.length === 0) !== insert) { return { code: 'bad_position' }; }
+    if (after_id !== undefined && after_id !== (after === 0 ? '' : stories[after - 1].id)) { return { code: 'bad_position' }; }
+    if (after < boardLineFloor(stories, facts)) { return { code: 'above_floor' }; }
+    const line = build_targets[build_targets.length - 1];
+    const changes = insert ? insertLineChanges(text, stories, after) : line.after === after ? [] : moveLineChanges(text, stories, line, after);
+    return { changes };
 }
 
 /**
@@ -453,29 +469,29 @@ export function coordinatorsFrom(agents: ReadonlyArray<ResolvedRegistryAgent>, s
 const TODO_BOARD_PATH = /(^|\/)docstech\/users\/[^/]+\/todo\.md$/;
 
 /**
- * Where the build and ship lines fall on every `docstech/users/<name>/todo.md` among the documents, in
- * path order. Each entry is computed from the board's own text, so it needs no coordinator and no agent
- * session. A board with no story gets no entry. `facts_by_doc` holds what the coordinator's files and git
- * add for each board, keyed by its document path; a board missing from it has none, which leaves the
- * lines to what the board says alone: only sent and delegated stories build, and only the `code-review`
- * and `testing` statuses ship.
+ * Where the ship line and the written build target line fall on every `docstech/users/<name>/todo.md`
+ * among the documents, in path order. Each entry is computed from the board's own text, so it needs no
+ * coordinator and no agent session. A board with no story gets no entry, and one with no build target
+ * line gets an entry without `build_after`. `facts_by_doc` holds what the coordinator's files and git add
+ * for each board, keyed by its document path; a board missing from it has none, so only the `code-review`
+ * and `testing` statuses count as built.
  */
 export function boardLinesFrom(story_docs: ReadonlyArray<StoryDocument>, facts_by_doc: ReadonlyMap<string, BoardLineFacts> = new Map()): ActivityBoardLines[] {
     const entries: ActivityBoardLines[] = [];
     for (const doc of story_docs) {
         if (!TODO_BOARD_PATH.test(doc.doc_path)) { continue; }
-        const stories = parseBoardStories(doc.text);
+        const { stories, build_targets } = parseBoardLayout(doc.text);
         if (stories.length === 0) { continue; }
         const facts = facts_by_doc.get(doc.doc_path) ?? {};
-        const { build_after, ship_after } = boardLinePositions(stories, facts);
+        const ship_after = shipLinePosition(stories, facts);
+        const build_target = buildTargetPosition(build_targets);
         const shown = stories.slice(0, COORDINATOR_BOARD_MAX_STORIES);
         const story_ids = shown.map(story => story.id);
         entries.push({
             doc_path: doc.doc_path,
             story_ids,
             story_titles: shown.map(story => story.title),
-            story_states: shown.map(story => classifyStory(story, facts)),
-            build_after: Math.min(build_after, story_ids.length),
+            ...(build_target === undefined ? {} : { build_after: Math.min(build_target, story_ids.length) }),
             ship_after: Math.min(ship_after, story_ids.length),
             floor_after: Math.min(boardLineFloor(stories, facts), story_ids.length),
         });

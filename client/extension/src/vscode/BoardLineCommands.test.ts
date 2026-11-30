@@ -15,11 +15,14 @@ const BOARD = [
     '### Next [](?id=next)',
     '',
     '',
-    '### Later [](?id=later&sent=go-1)',
+    '--- build target ---',
+    '',
+    '',
+    '### Later [](?id=later)',
     '',
 ].join('\n');
 
-describe('moving a board build line from a view', () => {
+describe('moving a board build target line from a view', () => {
     let doc: { text: string; isDirty: boolean; saved: number };
     let posted: Array<Record<string, unknown>>;
     let edits: Array<{ abs_path: string; changes: TextChange[] }>;
@@ -58,32 +61,50 @@ describe('moving a board build line from a view', () => {
         );
     });
 
-    it('hands over the stories down to the drop through the panel edit path, saves the board and asks for a rescan', async () => {
-        expect(await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 2 })).toBe(true);
+    it('moves the written line through the panel edit path, saves the board and asks for a rescan', async () => {
+        expect(await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 3, after_id: 'later' })).toBe(true);
         expect(edits).toHaveLength(1);
         expect(edits[0].abs_path).toBe(ABS_PATH);
-        const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-        expect(doc.text).toBe(BOARD.replace('### Next [](?id=next)', `### Next [](?id=next&sent=go-${date})`).replace('### Later [](?id=later&sent=go-1)', '### Later [](?id=later)'));
+        expect(doc.text).toBe(BOARD.replace('--- build target ---\n\n\n### Later [](?id=later)\n', '### Later [](?id=later)\n\n\n--- build target ---\n'));
         expect(doc.saved).toBe(1);
         expect(refreshed).toBe(1);
         expect(posted).toEqual([{ type: 'boardLineResult', doc_path: BOARD_PATH, code: 'moved', ok: true }]);
     });
 
-    it('takes the sent tag off the stories below a drop higher up', async () => {
-        await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 1 });
-        expect(doc.text).toBe(BOARD.replace('### Later [](?id=later&sent=go-1)', '### Later [](?id=later)'));
+    it('writes the line into a board that has none on an insert, and refuses a second one', async () => {
+        const bare = BOARD.replace('--- build target ---\n\n\n', '');
+        doc.text = bare;
+        await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 2, after_id: 'next', insert: true });
+        expect(doc.text).toBe(bare.replace('### Later', '--- build target --- [](?nt_divider=build-target)\n\n\n### Later'));
+        expect(posted[0]).toMatchObject({ code: 'moved', ok: true });
+        posted.length = 0;
+        const written = doc.text;
+        await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 1, after_id: 'shipped', insert: true });
+        expect(posted[0]).toMatchObject({ code: 'bad_position', ok: false });
+        expect(doc.text).toBe(written);
+    });
+
+    it('moves the line up past a story, tagging no story', async () => {
+        await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 1, after_id: 'shipped' });
+        expect(doc.text).toBe(BOARD.replace('### Next [](?id=next)\n\n\n--- build target ---\n\n\n', '--- build target ---\n\n\n### Next [](?id=next)\n\n\n'));
+        expect(doc.text).not.toContain('sent=');
+    });
+
+    it('refuses a move whose story above is no longer the one the view saw', async () => {
+        await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 3, after_id: 'next' });
+        expect(posted[0]).toMatchObject({ code: 'bad_position', ok: false });
+        expect(doc.text).toBe(BOARD);
     });
 
     it('leaves a board that already held unsaved edits unsaved, and says so', async () => {
         doc.isDirty = true;
-        await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 1 });
+        await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 3 });
         expect(doc.saved).toBe(0);
         expect(posted[0]).toMatchObject({ code: 'moved_unsaved', ok: true });
     });
 
     it('edits nothing when the move changes nothing', async () => {
-        doc.text = BOARD.replace('### Next [](?id=next)', '### Next [](?id=next&sent=go-1)');
-        await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 3 });
+        await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 2 });
         expect(edits).toEqual([]);
         expect(posted[0]).toMatchObject({ code: 'moved', ok: true });
     });
@@ -93,8 +114,8 @@ describe('moving a board build line from a view', () => {
         await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 0 });
         await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 9 });
         await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 'x' });
-        facts = { in_flight: ['later'] };
-        await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 2 });
+        facts = { in_flight: ['next'] };
+        await commands.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 1 });
         expect(posted.map(message => message.code)).toEqual(['unknown_board', 'above_floor', 'bad_position', 'bad_position', 'above_floor']);
         expect(edits).toEqual([]);
         expect(doc.text).toBe(BOARD);
@@ -103,7 +124,7 @@ describe('moving a board build line from a view', () => {
     it('reports a failed edit when the board did not change', async () => {
         const lookup: BoardLineLookup = { boardContextFor: async () => ({ abs_path: ABS_PATH, facts: {} }), refresh: () => undefined };
         const stuck = new BoardLineCommands(lookup, message => posted.push(message), async () => undefined, absolute_path => vscode.Uri.file(absolute_path));
-        await stuck.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 2 });
+        await stuck.handleMessage({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 3 });
         expect(posted[0]).toMatchObject({ code: 'write_failed', ok: false });
     });
 

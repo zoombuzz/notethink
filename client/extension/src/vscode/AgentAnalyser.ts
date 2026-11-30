@@ -17,7 +17,7 @@ import {
 } from '../lib/agentanalyserops';
 import { writeToErrorLog, writeToLog, writeToLogAtLevel } from '../lib/errorops';
 import { boardLinesFrom, coordinatorsFrom, isMarkerPushed, type BoardLineFacts } from '../lib/coordinatorops';
-import { COORDINATOR_FILE_MAX_BYTES, COORDINATOR_HOMES_FILE, COORDINATOR_LEDGER_MAX_BYTES, coordinatorEntryFrom, coordinatorFileSegments, coordinatorMachineFrom, parseAssignmentStories, parseWaitingQuestions, type CoordinatorFileTexts } from '../lib/coordinatorfilesops';
+import { COORDINATOR_FILE_MAX_BYTES, COORDINATOR_HOMES_FILE, COORDINATOR_LEDGER_MAX_BYTES, coordinatorEntryFrom, coordinatorFileSegments, parseAssignmentStories, type CoordinatorFileTexts } from '../lib/coordinatorfilesops';
 import { overlayRegistry, type ResolvedRegistryAgent } from '../lib/agentregistryops';
 import { PROGRESS_FILE_MAX_BYTES, READY_FILE_MAX_BYTES, THINKERSYNC_HOME_SEGMENTS, parseProgressFile, parseReadyMarker, progressFileSegments, progressForRepository, progressProjectName, readyFileSegments } from '../lib/progressfileops';
 import { attributeCommitsToSessions, attributeFilesToSessions, type AgentCommitCall, type AgentWriteCall } from '../lib/agentgitattributionops';
@@ -1909,19 +1909,12 @@ export class AgentAnalyser {
     private async readBoardFacts(home: ResolvedAgentVendorHome, project: string, root: string, repositories: GitRepository[]): Promise<BoardLineFacts> {
         const segments = coordinatorFileSegments(project);
         const assignments = await this.readTextFile(home, segments.assignments, COORDINATOR_LEDGER_MAX_BYTES, true);
-        const waiting = await this.readTextFile(home, segments.waiting, COORDINATOR_FILE_MAX_BYTES);
-        const files = {
-            homes: await this.readTextFile(home, [COORDINATOR_HOMES_FILE], COORDINATOR_FILE_MAX_BYTES),
-            resume: await this.readTextFile(home, segments.resume, COORDINATOR_FILE_MAX_BYTES),
-        };
         const ready_text = await this.readTextFile(home, readyFileSegments(project), READY_FILE_MAX_BYTES);
         const marker = ready_text === undefined ? undefined : parseReadyMarker(ready_text);
         const pushed = marker ? await this.markerIsPushed(root, marker.sha, repositories) : false;
         return {
             ready_ids: marker && !pushed ? marker.stories : [],
             in_flight: assignments === undefined ? [] : parseAssignmentStories(assignments),
-            waiting_questions: waiting === undefined ? [] : parseWaitingQuestions(waiting),
-            machine: coordinatorMachineFrom(project, files),
         };
     }
 

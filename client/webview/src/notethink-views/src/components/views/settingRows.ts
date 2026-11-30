@@ -3,7 +3,7 @@ import { CARD_REGISTRY, DEFAULT_CARD_TYPE, cardChainOf, type CardRegistry } from
 import { DEFAULT_CARD_RATIO, DEFAULT_LINE_BREADTH } from "./kanban/columnwidthops";
 import { NODE_GLOBAL, SETTING_HOMES, VIEW_REGISTRY, chainOf, type ViewRegistry } from "../../lib/viewregistryops";
 import { AGENT_CLOCK_MODE_DEFAULT } from "../../lib/agentactivityops";
-import { BODY_DISPLAY_DEFAULT, type BodyDisplay } from "../../lib/noteops";
+import { BODY_DISPLAY_DEFAULT, DRAG_REORDER_DEFAULT, type BodyDisplay, type DragReorder } from "../../lib/noteops";
 import { GROUP_ORDER_DEFAULT } from "../../lib/grouporderops";
 import type { SettingsCascadeKey } from "../../types/Messages";
 
@@ -18,7 +18,7 @@ import type { SettingsCascadeKey } from "../../types/Messages";
  * are persisted state with no control of their own. These tables are therefore the row spec, and
  * `SETTING_HOMES` decides where each row lands.
  */
-export type SettingControlKind = 'checkbox' | 'groupBy' | 'orientation' | 'groupDisplay' | 'groupOrder' | 'cardRatio' | 'cardType' | 'breadth' | 'clockMode' | 'bodyDisplay';
+export type SettingControlKind = 'checkbox' | 'groupBy' | 'orientation' | 'groupDisplay' | 'groupOrder' | 'cardRatio' | 'cardType' | 'breadth' | 'clockMode' | 'bodyDisplay' | 'dragReorder';
 
 /**
  * One declared row.
@@ -56,6 +56,7 @@ export const VIEW_SETTING_ROWS: SettingRowDef[] = [
     { key: 'groupDisplay', control: 'groupDisplay', fallback: [] },
     { key: 'cardRatio', control: 'cardRatio', fallback: DEFAULT_CARD_RATIO },
     { key: 'animateTransitions', control: 'checkbox', fallback: true },
+    { key: 'dragReorder', control: 'dragReorder', fallback: DRAG_REORDER_DEFAULT },
     { key: 'defaultCardType', control: 'cardType', fallback: DEFAULT_CARD_TYPE },
     { key: 'orientation', control: 'orientation', fallback: 'columns' },
     { key: 'lineBreadth', control: 'breadth', fallback: DEFAULT_LINE_BREADTH },
@@ -105,6 +106,7 @@ export function settingRowLabel(key: SettingsCascadeKey, orientation?: unknown):
         case 'groupOrder': return l10n.t('Group order');
         case 'cardRatio': return l10n.t('Target body ratio');
         case 'animateTransitions': return l10n.t('Animate passive transitions');
+        case 'dragReorder': return l10n.t('Drag reorder');
         case 'defaultCardType': return l10n.t('Default card type');
         case 'orientation': return l10n.t('Orientation');
         case 'showLinetagsInHeadlines': return l10n.t('Show linetags in headlines');
@@ -183,4 +185,9 @@ export function globalSettingRows(): SettingRowDef[] {
 /** a body display's name, for the card drawer's select */
 export function bodyDisplayLabel(mode: BodyDisplay): string {
     return mode === 'nextTask' ? l10n.t('Next task') : l10n.t('Top');
+}
+
+/** a drag reorder choice's name, for the view drawer's select */
+export function dragReorderLabel(mode: DragReorder): string {
+    return mode === 'linetags' ? l10n.t('Updates line tags only') : l10n.t('Updates file order');
 }

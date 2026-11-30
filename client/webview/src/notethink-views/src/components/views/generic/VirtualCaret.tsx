@@ -2,7 +2,7 @@ import Debug from "debug";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement, RefObject } from "react";
 import { createPortal } from "react-dom";
-import { renderedOffsetFromPoint, rectAtRenderedOffset } from "../../../lib/caretdom";
+import { dispatchCaretDismiss, isCaretClipped, renderedOffsetFromPoint, rectAtRenderedOffset } from "../../../lib/caretdom";
 import type { CaretRect } from "../../../lib/caretdom";
 import { caretFieldsOf, editForKey, fieldAt, moveCaret, noteSourceStart, renderedToSource } from "../../../lib/caretops";
 import type { CaretEdit, CaretField, CaretMove } from "../../../lib/caretops";
@@ -35,12 +35,16 @@ interface CaretState {
  * - view_props, handlers: the view the caret draws in
  * - scope_ref: the element holding this view's cards; headlines are looked up inside it
  * - typing: the dev-only typing prototype (click to arm, hidden input, relayed edits); false draws the editor's caret and nothing else
+ * - hidden: the caret is dropped for as long as it is set, because its line was hidden or its story lost the highlight
+ * - dismissals: counts each request to drop the caret, which also drops the dev prototype's own caret
  */
 interface VirtualCaretProps {
     view_props: ViewProps;
     handlers: ViewApi;
     scope_ref: RefObject<HTMLElement | null>;
     typing: boolean;
+    hidden: boolean;
+    dismissals: number;
 }
 
 /**
@@ -74,7 +78,7 @@ function fieldElement(headline: HTMLElement, key: string | undefined): HTMLEleme
 
 // eslint-disable-next-line max-lines-per-function -- the follow-the-editor path and the dev typing prototype share one caret state
 function VirtualCaretLayer(props: VirtualCaretProps): ReactElement | null {
-    const { view_props, handlers, scope_ref, typing } = props;
+    const { view_props, handlers, scope_ref, typing, hidden, dismissals } = props;
     const { notes, selection, active_editor_doc_path } = view_props;
     const [caret, setCaret] = useState<CaretState | undefined>(undefined);
     const [rect, setRect] = useState<CaretRect | undefined>(undefined);
@@ -97,8 +101,21 @@ function VirtualCaretLayer(props: VirtualCaretProps): ReactElement | null {
         const source = renderedToSource(field, rendered_offset);
         handlers.postMessage?.({ type: 'selectRange', from: source, to: source, docPath: field.doc_path ?? view_props.doc_path, forceOpen: false });
     }, [handlers, view_props.doc_path]);
+    // the story the editor's caret sits in must be highlighted and shown in this view, else there is no caret to draw
+    const focused_seqs = view_props.display_options?.focused_seqs;
+    const focus_source = view_props.display_options?.focus_source;
+    const scope_seq = view_props.nested?.parent_context?.seq ?? 0;
+    const focused_key = focus_source === undefined ? '' : (focused_seqs ?? []).join(',');
+    // the effect reads the highlight through a ref, so only focused_key (its stable stand-in) re-runs it, not a rebuilt array
+    const focus_ref = useRef({ focus_source, focused_seqs });
+    focus_ref.current = { focus_source, focused_seqs };
+    // a request to drop the caret, such as the line holding it being hidden, clears the dev prototype's own caret too
+    useEffect(() => {
+        if (dismissals > 0) { setCaret(undefined); }
+    }, [dismissals]);
     // the caret follows the editor's real caret while the file is open
     useEffect(() => {
+        if (hidden) { setCaret(undefined); return; }
         // with no editor selection the dev prototype keeps its own caret; the shipped caret has nothing to follow
         if (editor_head === undefined) { if (!typing) { setCaret(undefined); } return; }
         if (editor_is_range) { setCaret(undefined); return; }
@@ -111,8 +128,13 @@ function VirtualCaretLayer(props: VirtualCaretProps): ReactElement | null {
         const note_start = note ? noteSourceStart(note) : undefined;
         // an editor caret outside every title and linetag value leaves nothing to draw
         if (!note || !hit || note_start === undefined) { setCaret(undefined); return; }
+        // a story that is not highlighted, or has left this view's scope, holds no caret
+        const { focus_source: highlight_source, focused_seqs: highlighted_seqs } = focus_ref.current;
+        const highlighted = highlight_source !== undefined && (highlighted_seqs ?? []).includes(note.seq);
+        const in_scope = scope_seq === 0 || (note.parent_notes ?? []).some(parent => parent.seq === scope_seq);
+        if (!highlighted || !in_scope) { setCaret(undefined); return; }
         setCaret({ doc_path: note.origin?.doc_path, note_start, field_key: hit.field.kind === 'linetag' ? hit.field.key : undefined, offset: hit.rendered_offset });
-    }, [editor_head, editor_is_range, typing, notes, active_editor_doc_path]);
+    }, [editor_head, editor_is_range, typing, notes, active_editor_doc_path, hidden, focused_key, scope_seq]);
     // a click on a title or a linetag value puts the caret there and takes the keys
     useEffect(() => {
         if (!typing) { return; }
@@ -204,7 +226,11 @@ function VirtualCaretLayer(props: VirtualCaretProps): ReactElement | null {
         const field = note ? fieldOf(note, caret.field_key) : undefined;
         // an unmappable title (autolink, entity, raw HTML) renders other text than the map expects, and no caret beats a wrong one
         const mappable = !!element && !!field && element.textContent?.trim() === field.map.rendered.trim();
-        const next = element && mappable ? rectAtRenderedOffset(element, caret.offset) : undefined;
+        const placed = element && mappable ? rectAtRenderedOffset(element, caret.offset) : undefined;
+        // a caret whose text a clip or a closed fold hides is dropped, as the editor's next move is what brings it back
+        const hidden_by_clip = !!element && !!placed && isCaretClipped(element, placed);
+        const next = hidden_by_clip ? undefined : placed;
+        if (hidden_by_clip) { dispatchCaretDismiss(element); }
         // read by the performance probe to say why a caret is not drawn
         (window as unknown as { __virtual_caret_state?: unknown }).__virtual_caret_state = { note_found: !!note, headline_found: !!headline, element_found: !!element, caret };
         setRect(previous => (previous && next && previous.left === next.left && previous.top === next.top && previous.height === next.height) ? previous : next);

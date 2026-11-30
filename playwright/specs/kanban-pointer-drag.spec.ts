@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { injectDocsFromFixture } from '../helpers/inject-docs';
 import { pointerDrag } from '../helpers/pointer-drag';
 import { simulateSelectionChanged } from '../helpers/simulate-selection';
+import { dragChangesOf, findStoryMove } from '../helpers/drag-reorder';
 import { getCapturedMessages, clearCapturedMessages } from '../helpers/capture-messages';
 
 /*
@@ -27,7 +28,7 @@ test.describe('Kanban Pointer Drag and Drop', () => {
         return { id, path: doc_path };
     }
 
-    test('pointer-dragging a card to another column sends editText and lands the card', async ({ page }) => {
+    test('pointer-dragging a card to another column sends a story move and lands the card', async ({ page }) => {
         await setupKanbanView(page);
 
         const doing_column = page.locator('[role="region"][aria-label="doing"]');
@@ -39,11 +40,11 @@ test.describe('Kanban Pointer Drag and Drop', () => {
         await clearCapturedMessages(page);
         await pointerDrag(page, task_b_handle, done_column);
 
-        // the drag must have completed: an editText with a status change was posted to the extension
+        // the drag must have completed: a story move with a status change was posted to the extension
         const messages = await getCapturedMessages(page);
-        const edit_msg = messages.find((m) => m.type === 'editText');
-        expect(edit_msg, 'pointer drag did not produce an editText (drag did not complete)').toBeDefined();
-        const changes = edit_msg!.changes as Array<{ from: number; to?: number; insert: string }>;
+        const move_msg = findStoryMove(messages);
+        expect(move_msg, 'pointer drag did not produce a storyMove (drag did not complete)').toBeDefined();
+        const changes = dragChangesOf(move_msg!);
         expect(changes.length).toBeGreaterThanOrEqual(1);
         expect(changes.some(c => c.to !== undefined && c.insert !== 'doing')).toBe(true);
 

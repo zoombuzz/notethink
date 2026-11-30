@@ -1,27 +1,25 @@
 # Prod-ready Results
-# Version: 0.4.62
-# Date: 2026-11-30T11:12:27Z
-# Tree: HEAD e77221e plus the uncommitted working tree for the card body height story (41 tracked paths, one new fixture)
-# Stories: standard-card-body-height-and-a-body-display-setting (doing -> code-review)
-# Ship verdict: Ready to ship: /push-prod will move "Standard card body height and a body display setting" to done.md
+# Version: 0.4.63
+# Date: 2026-11-30T17:26:13Z
+# Tree: HEAD d563e30 plus the 0.4.63 working tree (156 changed or untracked paths)
+# Stories: say-plainly-where-the-build-target-line-moved-to, choose-whether-a-drag-moves-the-story-in-the-file, show-a-build-target-line-at-the-top-when-the-file-has-none, join-the-build-target-and-ready-to-push-lines-in-one-gap, draw-the-batch-line, show-story-sections-as-expandables, clear-the-virtual-caret-when-its-line-is-gone, drag-the-build-target-line-written-in-the-file, even-card-margins-and-shorter-body-ratios, collapse-sub-bullets-into-expandables, draw-board-lines-in-one-style, draggable-build-line (each doing -> code-review)
+# Ship verdict: Ready to ship: /push-prod will move the twelve stories to done.md
 # ---
-Overseer inbox | skipped (no overseer review, bus absent) | - | skipped
-Story-state intake | 1 at doing | - | fresh
-Story reconciliation | all tasks already ticked | - | fresh
-Build | pass (webpack, run by test-playwright) | - | fresh
-Lint | pass, 0 errors, 2 existing warnings | - | fresh
-Project guards | none for this project | - | skipped
-Dependency audit | pass, no known vulnerabilities | - | fresh
-CODING_STANDARDS | mechanical checks and inline pass clean after fixes | - | fresh
-Exposure | public: scan clean, reading clean | - | fresh
-Fleet fix check | shared-surface hit on package.json (a setting contribution, no other app carries it); no new dependency class | - | fresh
-Jest | pass | 4259/4259 (188 files) | fresh
-Playwright | pass | 428/428 | fresh
-Todo/Done | board format 0 findings | - | fresh
-Story-state advance | doing to code-review, move rehearsed (exit 0) | - | fresh
-Version bump | 0.4.62 | - | fresh
+Build | pass | production and dev bundles rebuilt by the Playwright script | fresh
+Lint | pass | 0 errors, 6 warnings | fresh
+Project guards | not applicable | none for this project | skipped (no guard row)
+Dependency audit | pass | no known vulnerabilities | fresh
+CODING_STANDARDS | pass | mechanical checks and one inline pass | fresh
+Exposure | pass | public repository: scan clean, prose and fixtures read | fresh
+Jest | pass | 4426/4426 (197 files) | fresh
+Playwright | pass | 551/551 (550 first time, 1 flaky passed on retry) | fresh
+Story-state advance | pass | twelve stories doing -> code-review, move rehearsed for each | fresh
+Version bump | pass | 0.4.63 | already bumped
 # --- Fixed during review ---
-Comments: re-wrapped over-long lines in useMarkdownNoteBodyScroll.ts and useColumnWidth.ts block comments
-Locale: Spanish description "Donde" corrected to read with its accent in package.nls.es.json
+Comments: one block comment capitalised
+Duplication: the story slug helper and linetag pattern in storymoveops now come from coordinatorops
+Dead exports: three constants no longer exported
+Docs: authoring guide raised to 1.5.0 for the batch divider value, the stroke markers and folded sections
+Story records: one ship note rewritten as a decision, attempt narration reworded, one long bullet split
 # --- Open ---
-none
+Flaky: coordinator-views.spec.ts "writes nothing until Send is pressed, then posts one message naming the agent" failed once under full-suite load (send submit not found after the toggle click) and passed on retry; 15 repeats alone passed. The spec is not touched by this batch

@@ -887,7 +887,7 @@ describe('CASCADE_KEY_DEFAULTS mirrors the webview\'s per-key generic defaults',
         const bag_keys = [
             'viewType', 'cardType', 'showLinetagsInHeadlines', 'scrollNoteIntoView', 'autoExpandFocusedNote',
             'showLineNumbers', 'groupBy', 'orientation', 'lineBreadth', 'groupDisplay', 'groupOrder',
-            'cardRatio', 'animateTransitions', 'defaultCardType', 'clockMode', 'bodyDisplay',
+            'cardRatio', 'animateTransitions', 'dragReorder', 'defaultCardType', 'clockMode', 'bodyDisplay',
         ];
         for (const key of bag_keys) {
             expect((CASCADE_KEY_DEFAULTS as Record<string, unknown>)[key]).not.toBeUndefined();
@@ -908,5 +908,29 @@ describe('bodyDisplay', () => {
         const ids = Object.keys(contributions).filter(id => id.endsWith('.bodyDisplay'));
         expect(ids).toEqual(['notethink.settings.card.specific.card.bodyDisplay']);
         expect(contributions[ids[0]]).toMatchObject({ type: 'string', enum: ['top', 'nextTask'], default: 'top' });
+    });
+});
+
+describe('cardRatio', () => {
+    it('defaults to 1 : 1 in the cascade, the contributed setting and the manifest alike, and takes the shorter 0.6 and 0.8', () => {
+        expect(CASCADE_KEY_DEFAULTS.cardRatio).toBe(1);
+        const contributions = buildDeclaredSettingsContributions();
+        const ids = Object.keys(contributions).filter(id => id.endsWith('.cardRatio'));
+        expect(ids).toEqual(['notethink.settings.view.specific.kanban.cardRatio']);
+        expect(contributions[ids[0]]).toMatchObject({ type: 'number', default: 1 });
+        const manifest = require('../../../../package.json') as { contributes: { configuration: Array<{ properties: Record<string, { default?: number; minimum?: number }> }> } };
+        const declared = manifest.contributes.configuration.map(section => section.properties['notethink.settings.view.specific.kanban.cardRatio']).find(Boolean)!;
+        expect(declared.default).toBe(1);
+        expect(declared.minimum!).toBeLessThanOrEqual(0.6);
+    });
+});
+
+describe('dragReorder', () => {
+    it('defaults to file order, homes on kanban alone and takes only fileOrder or linetags', () => {
+        expect(CASCADE_KEY_DEFAULTS.dragReorder).toBe('fileOrder');
+        const contributions = buildDeclaredSettingsContributions();
+        const ids = Object.keys(contributions).filter(id => id.endsWith('.dragReorder'));
+        expect(ids).toEqual(['notethink.settings.view.specific.kanban.dragReorder']);
+        expect(contributions[ids[0]]).toMatchObject({ type: 'string', enum: ['fileOrder', 'linetags'], default: 'fileOrder' });
     });
 });

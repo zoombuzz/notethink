@@ -50,4 +50,23 @@ describe('FolderTreeComposer', () => {
 
         expect(captured_props[captured_props.length - 1].note_count).toBe(1);
     });
+
+    it('sends a story move with the hash of the file the story is in alone, and re-reads it when that file changes', () => {
+        const posted: unknown[] = [];
+        const postMessage = (message: unknown): void => { posted.push(message); };
+        const doc_a = withParsedContent({ ...textOnlyDoc(), id: 'doc-a', path: `${INTEGRATION_PATH}/a/todo.md`, relative_path: 'a/todo.md', hash_sha256: 'hash-a1' });
+        const doc_b = withParsedContent({ ...textOnlyDoc(), id: 'doc-b', path: `${INTEGRATION_PATH}/b/todo.md`, relative_path: 'b/todo.md', hash_sha256: 'hash-b1' });
+        const move = (doc_path: string): Record<string, unknown> => ({ type: 'storyMove', docPath: doc_path, story: { id: 'story-1', offset: 0 }, group_changed: false, field_changes: [] });
+        const { rerender } = render(<FolderTreeComposer docs={{ 'doc-a': doc_a, 'doc-b': doc_b }} integration_path={INTEGRATION_PATH} props={buildProps({ postMessage })} />);
+        captured_props[captured_props.length - 1].handlers!.postMessage!(move(doc_a.path));
+        // a column holding cards of both files still names only the dragged story's own file
+        expect(posted[0]).toMatchObject({ doc_hashes: { [doc_a.path]: 'hash-a1' } });
+        expect(Object.keys((posted[0] as { doc_hashes: object }).doc_hashes)).toEqual([doc_a.path]);
+        // file A changed, file B did not: the next move in A names the new hash and a move in B its own unchanged one
+        rerender(<FolderTreeComposer docs={{ 'doc-a': { ...doc_a, hash_sha256: 'hash-a2' }, 'doc-b': doc_b }} integration_path={INTEGRATION_PATH} props={buildProps({ postMessage })} />);
+        captured_props[captured_props.length - 1].handlers!.postMessage!(move(doc_a.path));
+        captured_props[captured_props.length - 1].handlers!.postMessage!(move(doc_b.path));
+        expect(posted[1]).toMatchObject({ doc_hashes: { [doc_a.path]: 'hash-a2' } });
+        expect(posted[2]).toMatchObject({ doc_hashes: { [doc_b.path]: 'hash-b1' } });
+    });
 });

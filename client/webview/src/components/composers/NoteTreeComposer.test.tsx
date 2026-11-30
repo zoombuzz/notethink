@@ -142,4 +142,16 @@ describe('NoteTreeComposer', () => {
         expect(captured_props[0].view_state_ids).toEqual(expect.arrayContaining(['__folder__', 'doc-1', '__default']));
     });
 
+    it('sends every story move with the hash of the text the board was drawn from, and re-reads it when the document changes', () => {
+        const posted: unknown[] = [];
+        const postMessage = (message: unknown): void => { posted.push(message); };
+        const move = { type: 'storyMove', story: { id: 'one', offset: 0 }, group_changed: false, field_changes: [] };
+        const { rerender } = render(<NoteTreeComposer note_id="doc-1" note={buildDoc()} props={buildProps({ postMessage })} />);
+        captured_props[captured_props.length - 1].handlers!.postMessage!(move);
+        expect(posted[0]).toMatchObject({ type: 'storyMove', docPath: '/repo/sub/file.md', doc_hashes: { '/repo/sub/file.md': 'abc123' } });
+        // the document changed under the board: the next move names the new text's hash, never the old one
+        rerender(<NoteTreeComposer note_id="doc-1" note={{ ...buildDoc(), hash_sha256: 'def456' }} props={buildProps({ postMessage })} />);
+        captured_props[captured_props.length - 1].handlers!.postMessage!(move);
+        expect(posted[1]).toMatchObject({ doc_hashes: { '/repo/sub/file.md': 'def456' } });
+    });
 });

@@ -6,7 +6,7 @@ import type { NoteProps } from "../types/NoteProps";
 type PostMessage = ((message: Record<string, unknown>) => void) | undefined;
 
 /**
- * The build and ship line slots for the notes a view shows in order (see boardLineSlots), recomputed when
+ * The ship line and divider slots for the notes a view shows in order (see boardLineSlots), recomputed when
  * the notes or the activity snapshot change. Empty slots until the host has sent a snapshot.
  */
 export function useBoardLineSlots(notes: ReadonlyArray<NoteProps | undefined>, fallback_doc_path?: string): BoardLineSlots {
@@ -17,7 +17,7 @@ export function useBoardLineSlots(notes: ReadonlyArray<NoteProps | undefined>, f
     );
 }
 
-/** where the build line of the notes a view shows may be dropped, and where a drop is sent (see buildLineDragFor) */
+/** where the build target line of the notes a view shows may be dropped, and where a drop is sent (see buildLineDragFor) */
 export function useBuildLineDrag(notes: ReadonlyArray<NoteProps | undefined>, fallback_doc_path: string | undefined, post_message: PostMessage): BuildLineDrag | undefined {
     const snapshot = useAgentActivity();
     return useMemo(
@@ -27,7 +27,7 @@ export function useBuildLineDrag(notes: ReadonlyArray<NoteProps | undefined>, fa
 }
 
 /**
- * The line slots and build line drag of each group of a grouped view, in the order given, and whether any
+ * The line slots and build target line drag of each group of a grouped view, in the order given, and whether any
  * group shows a story of a board file (which is when the host is asked for activity). A group draws the
  * lines between its own cards, so each group's slots are computed over that group's cards alone.
  */

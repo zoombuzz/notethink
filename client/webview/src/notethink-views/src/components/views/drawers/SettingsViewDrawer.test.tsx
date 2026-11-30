@@ -176,7 +176,7 @@ describe('SettingsViewDrawer tree', () => {
         expect(screen.getByTestId('view-node-count-grouped')).toHaveTextContent('(3)');
         expect(screen.getByTestId('view-node-count-line')).toHaveTextContent('(2)');
         // kanban's own groupBy now lives in the viewOverrides map, not a flat kanban-homed key
-        expect(screen.getByTestId('view-node-count-kanban')).toHaveTextContent('(3)');
+        expect(screen.getByTestId('view-node-count-kanban')).toHaveTextContent('(4)');
     });
 
     it('clicking an abstract node shows its settings and leaves the rendered view alone', () => {
@@ -217,6 +217,7 @@ describe('SettingsViewDrawer rows', () => {
         expect(renderedRowKeys()).toEqual([
             'cardRatio',
             'animateTransitions',
+            'dragReorder',
             'defaultCardType',
             'groupBy',
             'orientation',
@@ -258,6 +259,7 @@ describe('SettingsViewDrawer rows', () => {
             'groupBy',
             'cardRatio',
             'animateTransitions',
+            'dragReorder',
             'defaultCardType',
             'lineBreadth',
             'groupOrder',
@@ -301,6 +303,7 @@ describe('SettingsViewDrawer rows', () => {
         expect(renderedRowKeys()).toEqual([
             'cardRatio',
             'animateTransitions',
+            'dragReorder',
             'defaultCardType',
             'groupBy',
             'orientation',
@@ -375,6 +378,17 @@ describe('SettingsViewDrawer controls', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+    });
+
+    it('lists the ratios from 1 : 0.6 upward and shows 1 when nothing is saved, and a saved ratio as it is', () => {
+        const { unmount } = renderDrawer();
+        const control = screen.getByTestId('setting-control-cardRatio') as HTMLSelectElement;
+        const options = Array.from(control.options).map(option => option.value);
+        expect(options.slice(0, 4)).toEqual(['0.6', '0.8', '1', '1.2']);
+        expect(control.value).toBe('1');
+        unmount();
+        renderDrawer({ settings: { cardRatio: 1.4 } });
+        expect((screen.getByTestId('setting-control-cardRatio') as HTMLSelectElement).value).toBe('1.4');
     });
 
     it('writes the card ratio as a number, since the width solve does arithmetic on it', () => {

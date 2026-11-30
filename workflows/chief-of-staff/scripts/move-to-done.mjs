@@ -13,9 +13,28 @@ import { join, resolve } from 'node:path';
 
 const OPEN_BOX = /^\s*[-+*]\s+\[ \]/;
 const HEADING = /^(#{1,3})\s/;
-// a `--- label ---` divider line (with an optional linetag), which ends the story above it and stays where it is
-const DIVIDER = /^---[ \t]+(\S.*?)[ \t]+---[ \t]*(\[\]\(\?[^)]*\))?[ \t]*$/;
+// a `--- label ---`, `___ label ___`, `=== label ===` or dashed `--- - label ---` divider line (with an optional linetag), which ends the story above it and stays where it is
+const DIVIDER = /^(?:---[ \t]+-[ \t]+(\S.*?)[ \t]+(?:-[ \t]+---|---(?:[ \t]+-)?)|---[ \t]+(\S.*?)[ \t]+---|___[ \t]+(\S.*?)[ \t]+___|===[ \t]+(\S.*?)[ \t]+===)[ \t]*(\[\]\(\?[^)]*\))?[ \t]*$/;
 const LINETAG = /\s*\[\]\(\?([^)]*)\)/;
+// a fence line opens or closes a fenced code block; a heading or divider inside one is code, not structure
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+/** Flags each line that sits in fenced code, fence lines included; a fence never closed runs to the end. */
+export function fencedFlags(lines) {
+    const flags = lines.map(() => false);
+    let fence;
+    lines.forEach((line, index) => {
+        const match = FENCE.exec(line);
+        if (fence) {
+            flags[index] = true;
+            if (match && match[1][0] === fence.char && match[1].length >= fence.length && line.slice(match[0].length).trim() === '') { fence = undefined; }
+        } else if (match) {
+            flags[index] = true;
+            fence = { char: match[1][0], length: match[1].length };
+        }
+    });
+    return flags;
+}
 
 export function slugify(text) {
     return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -35,13 +54,14 @@ function headingParts(line) {
 export function findStories(lines, reference) {
     const wanted = slugify(reference);
     const found = [];
+    const fenced = fencedFlags(lines);
     lines.forEach((line, index) => {
-        if (!/^###\s/.test(line)) { return; }
+        if (fenced[index] || !/^###\s/.test(line)) { return; }
         const { title, params } = headingParts(line);
         const matches = params.get('id') === reference || title === reference || slugify(title) === wanted;
         if (!matches) { return; }
         let end = index + 1;
-        while (end < lines.length && !HEADING.test(lines[end]) && !DIVIDER.test(lines[end])) { end++; }
+        while (end < lines.length && (fenced[end] || (!HEADING.test(lines[end]) && !DIVIDER.test(lines[end])))) { end++; }
         found.push([index, end]);
     });
     return found;

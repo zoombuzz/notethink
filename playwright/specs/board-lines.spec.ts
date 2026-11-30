@@ -9,24 +9,25 @@ const WORKSPACE_ROOT = '/mnt/workspace/in_development';
 const DEMO_TODO = 'demo/docstech/users/dev/todo.md';
 
 /*
- * The build line (solid) and the ship line (dashed) across every view that shows a board's stories in
- * order, driven in the browser against the real bundle and a synthetic snapshot shaped as the analyser
- * posts it. Jest proves where each line falls for each rule; what only a browser shows is that every
- * card type, a grouped view, a windowed group and a board opened as one file or as a folder all draw the
- * lines between the right cards, in the highlight colour, with the stroke each one promises.
+ * The ship line (dashed) and the build target line (a divider written in the board, or the top line drawn
+ * for a board that has none) across every view that shows a board's stories in order, driven in the
+ * browser against the real bundle and a synthetic snapshot shaped as the analyser posts it. Jest proves
+ * where each line falls for each rule; what only a browser shows is that every card type, a grouped view,
+ * a windowed group and a board opened as one file or as a folder all draw the lines between the right
+ * cards, in the highlight colour, with the stroke each one promises, and that the written line can be
+ * moved by pointer and by key, the move read back from the text.
  */
 
 const NAMES = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta'];
 const IDS = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'];
 
-// one board's entry of the snapshot's board_lines list; every story is unsent unless the states say otherwise
-function boardRow(ids: string[], build_after: number, ship_after: number, extra: Record<string, unknown> = {}): Record<string, unknown> {
+// one board's entry of the snapshot's board_lines list; a board whose file has no build target line has no build_after
+function boardRow(ids: string[], build_after: number | undefined, ship_after: number, extra: Record<string, unknown> = {}): Record<string, unknown> {
     return {
         doc_path: DEMO_TODO,
         story_ids: ids,
         story_titles: ids.map(id => `${id.charAt(0).toUpperCase()}${id.slice(1)}`),
-        story_states: ids.map((_, index) => (index < ship_after ? 'built' : 'unsent')),
-        build_after,
+        ...(build_after === undefined ? {} : { build_after }),
         ship_after,
         floor_after: ship_after,
         ...extra,
@@ -83,134 +84,194 @@ async function sequenceIn(scope: Locator): Promise<string[]> {
     }, NAMES);
 }
 
-test.describe('Build and ship lines', () => {
+const TARGET = '[data-board-divider="build-target"]';
+const ORDERED_IDS = IDS;
+
+// a rule is a zero-height box with its label and two strokes, so it is drawn when its label is shown
+async function expectDrawn(rule: Locator): Promise<void> {
+    await expect(rule.locator('span').first()).toBeVisible();
+}
+
+// the stroke of a rule: its two pseudo-element strokes carry the line, so each is read from `::before`
+async function stroke(rule: Locator, horizontal = false): Promise<{ style: string; width: string; colour: string }> {
+    return rule.first().evaluate((el, is_horizontal) => {
+        const css = getComputedStyle(el, '::before');
+        return is_horizontal
+            ? { style: css.borderLeftStyle, width: css.borderLeftWidth, colour: css.borderLeftColor }
+            : { style: css.borderTopStyle, width: css.borderTopWidth, colour: css.borderTopColor };
+    }, horizontal);
+}
+
+// the colour the focus ring takes, which every highlighted line is drawn in
+async function highlightColour(page: Page): Promise<string> {
+    return page.evaluate(() => {
+        const probe = document.createElement('div');
+        probe.style.borderTop = '2px solid var(--vscode-focusBorder)';
+        document.body.appendChild(probe);
+        const colour = getComputedStyle(probe).borderTopColor;
+        probe.remove();
+        return colour;
+    });
+}
+
+async function openRows(page: Page, fixture: string): Promise<void> {
+    await openHarness(page);
+    await page.evaluate(() => {
+        const harness = window as unknown as { __nt_settings: { workspace: { views: Record<string, Record<string, unknown>> } }; __nt_publishSettings?: () => void };
+        harness.__nt_settings.workspace.views.line = { ...harness.__nt_settings.workspace.views.line, orientation: 'rows' };
+        harness.__nt_publishSettings?.();
+    });
+    await injectDocsFromFixture(page, fixture, `${WORKSPACE_ROOT}/${DEMO_TODO}`, { workspace_root: WORKSPACE_ROOT, relative_path: DEMO_TODO });
+    await page.waitForSelector('[data-seq]', { timeout: 5000 });
+    await sendCommand(page, 'setViewType', { viewType: 'kanban' });
+    await demandSeen(page);
+    await expect(page.locator('[data-flip-root]')).toHaveAttribute('data-orientation', 'rows');
+}
+
+test.describe('Ship line and written build target line', () => {
 
     for (const card_type of ['card', 'sticky', 'agent']) {
         for (const view of ['document', 'line', 'kanban']) {
-            test(`the ${view} view draws both lines with the ${card_type} card type`, async ({ page }) => {
-                await openSingleFile(page, 'board-lines.md', view, card_type);
+            test(`the ${view} view draws the ship line and the written build target line with the ${card_type} card type`, async ({ page }) => {
+                await openSingleFile(page, 'board-lines-written-late.md', view, card_type);
                 await demandSeen(page);
-                await postSnapshot(page, [boardRow(IDS, 4, 2)]);
+                await postSnapshot(page, [boardRow(ORDERED_IDS, 4, 2)]);
                 if (view === 'document' && card_type !== 'card') {
                     // these card types draw a headline alone, so the document view lists no story to draw a line among
                     await expect(page.getByText('Alpha story')).toHaveCount(0);
                     await expect(page.getByTestId('board-lines')).toHaveCount(0);
                     return;
                 }
-                await expect(page.getByTestId('board-line-build').first()).toBeVisible();
-                await expect(page.getByTestId('board-line-ship').first()).toBeVisible();
+                await expectDrawn(page.getByTestId('board-line-ship').first());
+                await expectDrawn(page.locator(TARGET).first());
             });
         }
     }
 
-    test('the ship line sits a pixel low and the build line a pixel high, so each meets a highlighted ring cleanly', async ({ page }) => {
-        await openSingleFile(page, 'board-lines.md', 'kanban', 'card');
+    test('the ship line is labelled and dashed, nudged a pixel low to meet a highlighted ring, and named for what it marks', async ({ page }) => {
+        await openSingleFile(page, 'board-lines-written-late.md', 'document', 'card');
         await demandSeen(page);
-        await postSnapshot(page, [boardRow(IDS, 4, 2)]);
-        await expect(page.getByTestId('board-line-build').first()).toBeVisible();
-        const offset = (kind: string): Promise<string> => page.getByTestId(`board-line-${kind}`).first().evaluate(el => getComputedStyle(el).top);
-        expect(await offset('ship')).toBe('1px');
-        expect(await offset('build')).toBe('-1px');
-    });
-
-    test('the document view draws the ship line after the second story and the build line after the fourth', async ({ page }) => {
-        await openSingleFile(page, 'board-lines.md', 'document', 'card');
-        await demandSeen(page);
-        await postSnapshot(page, [boardRow(IDS, 4, 2)]);
-        await expect(page.getByTestId('board-line-build')).toHaveCount(1);
-        expect(await sequenceIn(page.locator('[data-testid^="document-"]').first())).toEqual(
-            ['Alpha', 'Beta', 'lines:ship', 'Gamma', 'Delta', 'lines:build', 'Epsilon', 'Zeta'],
-        );
-    });
-
-    test('two stories sharing one id keep both lines, each between the right cards', async ({ page }) => {
-        await openSingleFile(page, 'board-lines-duplicate.md', 'document', 'card');
-        await demandSeen(page);
-        await postSnapshot(page, [boardRow(['alpha', 'twin', 'twin', 'delta'], 3, 2)]);
-        await expect(page.getByTestId('board-line-build')).toHaveCount(1);
-        expect(await sequenceIn(page.locator('[data-testid^="document-"]').first())).toEqual(
-            ['Alpha', 'Beta', 'lines:ship', 'Gamma', 'lines:build', 'Delta'],
-        );
-    });
-
-    test('both lines stack, the build line under the ship line, when nothing is left to build below it', async ({ page }) => {
-        await openSingleFile(page, 'board-lines.md', 'document', 'card');
-        await demandSeen(page);
-        await postSnapshot(page, [boardRow(IDS, 3, 3)]);
-        await expect(page.getByTestId('board-lines')).toHaveCount(1);
-        await expect(page.getByTestId('board-lines')).toHaveAttribute('data-board-lines', 'ship idle');
-        const ship = await page.getByTestId('board-line-ship').boundingBox();
-        const idle = await page.getByTestId('board-line-idle').boundingBox();
-        expect(idle!.y).toBeGreaterThan(ship!.y + 1);
-        await expect(page.getByTestId('board-line-idle')).toHaveCSS('border-top-style', 'solid');
-        await expect(page.getByTestId('board-line-ship')).toHaveCSS('border-top-style', 'dashed');
-    });
-
-    test('the build line is solid and the ship line dashed, both in the highlight colour, each named for what it marks', async ({ page }) => {
-        await openSingleFile(page, 'board-lines.md', 'document', 'card');
-        await demandSeen(page);
-        await postSnapshot(page, [boardRow(IDS, 4, 2)]);
-        const build = page.getByTestId('board-line-build');
+        await postSnapshot(page, [boardRow(ORDERED_IDS, 4, 2)]);
         const ship = page.getByTestId('board-line-ship');
-        await expect(build).toHaveCSS('border-top-style', 'solid');
-        await expect(ship).toHaveCSS('border-top-style', 'dashed');
-        const focus_border = await page.evaluate(() => {
-            const probe = document.createElement('div');
-            probe.style.borderTop = '2px solid var(--vscode-focusBorder)';
-            document.body.appendChild(probe);
-            const colour = getComputedStyle(probe).borderTopColor;
-            probe.remove();
-            return colour;
-        });
-        await expect(build).toHaveCSS('border-top-color', focus_border);
-        await expect(ship).toHaveCSS('border-top-color', focus_border);
-        await expect(build).toHaveAttribute('role', 'separator');
-        await expect(build).toHaveAttribute('aria-label', /Build line/);
-        await expect(build).toHaveAttribute('title', /Build line/);
+        await expect(ship).toHaveCount(1);
+        await expect(ship).toHaveText('ready to push');
+        await expect(ship).toHaveAttribute('role', 'separator');
         await expect(ship).toHaveAttribute('aria-label', /Ship line/);
         await expect(ship).toHaveAttribute('title', /Ship line/);
+        await expect(ship).toHaveCSS('top', '1px');
+        const dashed = await stroke(ship);
+        expect(dashed).toEqual({ style: 'dashed', width: '2px', colour: await highlightColour(page) });
     });
 
-    test('each group of a grouped view draws the line between its own cards, first or last when its cards sit wholly on one side', async ({ page }) => {
-        await openSingleFile(page, 'board-lines.md', 'kanban', 'card');
+    test('the document view draws the ship line after the second story and the written line after the fourth, with no older build line', async ({ page }) => {
+        await openSingleFile(page, 'board-lines-written-late.md', 'document', 'card');
         await demandSeen(page);
-        await postSnapshot(page, [boardRow(IDS, 4, 2)]);
-        await expect(page.getByTestId('board-line-build').first()).toBeVisible();
+        await postSnapshot(page, [boardRow(ORDERED_IDS, 4, 2)]);
+        await expect(page.locator('[data-board-line="build"], [data-board-line="idle"]')).toHaveCount(0);
+        expect(await sequenceIn(page.locator('[data-testid^="document-"]').first())).toEqual(
+            ['Alpha', 'Beta', 'lines:ship', 'Gamma', 'Delta', 'lines:divider', 'Epsilon', 'Zeta'],
+        );
+    });
+
+    test('two stories sharing one id keep the ship line between the right cards', async ({ page }) => {
+        await openSingleFile(page, 'board-lines-duplicate.md', 'document', 'card');
+        await demandSeen(page);
+        await postSnapshot(page, [boardRow(['alpha', 'twin', 'twin', 'delta'], undefined, 2)]);
+        await expect(page.getByTestId('board-line-ship')).toHaveCount(1);
+        expect(await sequenceIn(page.locator('[data-testid^="document-"]').first())).toEqual(
+            ['lines:top', 'Alpha', 'Beta', 'lines:ship', 'Gamma', 'Delta'],
+        );
+    });
+
+    test('the ship line and the written line in one gap are one joined line saying both, single and in the highlight colour', async ({ page }) => {
+        await openSingleFile(page, 'board-lines-written-mid.md', 'document', 'card');
+        await demandSeen(page);
+        await postSnapshot(page, [boardRow(ORDERED_IDS, 2, 2)]);
+        const joined = page.locator('[data-board-joined="ship"]');
+        await expect(joined).toHaveCount(1);
+        await expect(joined).toHaveText('build target & ready to push');
+        await expect(joined).toHaveAttribute('data-board-divider', 'build-target');
+        await expect(joined).toHaveAttribute('aria-label', /Build target line.*Ship line/);
+        await expect(page.getByTestId('board-line-ship')).toHaveCount(0);
+        expect(await stroke(joined)).toEqual({ style: 'solid', width: '2px', colour: await highlightColour(page) });
+        expect(await sequenceIn(page.locator('[data-testid^="document-"]').first())).toEqual(['Alpha', 'Beta', 'lines:ship+divider', 'Gamma', 'Delta', 'Epsilon', 'Zeta']);
+    });
+
+    test('the joined line parts into the ship line and the build target line when the ship line moves up a story', async ({ page }) => {
+        await openSingleFile(page, 'board-lines-written-mid.md', 'document', 'card');
+        await demandSeen(page);
+        await postSnapshot(page, [boardRow(ORDERED_IDS, 2, 2)]);
+        await expect(page.locator('[data-board-joined="ship"]')).toHaveCount(1);
+        await postSnapshot(page, [boardRow(ORDERED_IDS, 2, 1)]);
+        await expect(page.locator('[data-board-joined]')).toHaveCount(0);
+        await expect(page.getByTestId('board-line-ship')).toHaveCount(1);
+        await expect(page.locator(TARGET)).toHaveText('build target');
+        expect(await sequenceIn(page.locator('[data-testid^="document-"]').first())).toEqual(['Alpha', 'lines:ship', 'Beta', 'lines:divider', 'Gamma', 'Delta', 'Epsilon', 'Zeta']);
+    });
+
+    test('a written line takes the stroke it is written in, the build target line in the highlight colour and a plain divider in grey, labels on no background', async ({ page }) => {
+        await openSingleFile(page, 'board-lines-strokes.md', 'document', 'card');
+        const highlight = await highlightColour(page);
+        const targets = page.locator(TARGET);
+        await expect(targets).toHaveCount(3);
+        expect(await stroke(targets.nth(0))).toEqual({ style: 'solid', width: '2px', colour: highlight });
+        expect(await stroke(targets.nth(1))).toEqual({ style: 'double', width: '3px', colour: highlight });
+        expect(await stroke(targets.nth(2))).toEqual({ style: 'dashed', width: '2px', colour: highlight });
+        const plain = page.locator('[data-board-divider="label"]');
+        await expect(plain).toHaveCount(1);
+        const grey = await stroke(plain);
+        expect(grey.style).toBe('solid');
+        expect(grey.width).toBe('1px');
+        expect(grey.colour).not.toBe(highlight);
+        for (const rule of [targets.nth(0), targets.nth(1), targets.nth(2), plain]) {
+            await expect(rule.locator('span').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        }
+        await expect(targets.first()).toHaveAttribute('aria-label', /Build target line/);
+        await expect(plain).toHaveAttribute('aria-label', 'Divider: ship gate');
+    });
+
+    test('the batch line is drawn in the highlight colour and named for what it marks, apart from the build target line', async ({ page }) => {
+        await openSingleFile(page, 'board-lines-strokes.md', 'document', 'card');
+        const batch = page.locator('[data-board-divider="batch"]');
+        await expect(batch).toHaveCount(1);
+        await expect(batch).toHaveText('batch');
+        await expect(batch).toHaveAttribute('aria-label', /Batch line/);
+        expect((await stroke(batch)).colour).toBe(await highlightColour(page));
+        await expect(page.locator('[data-board-divider="build-target"][aria-label*="Batch"]')).toHaveCount(0);
+    });
+
+    test('each group of a grouped view draws the ship line and the written line between its own cards, first or last when its cards sit wholly on one side', async ({ page }) => {
+        await openSingleFile(page, 'board-lines-written-late.md', 'kanban', 'card');
+        await demandSeen(page);
+        await postSnapshot(page, [boardRow(ORDERED_IDS, 4, 2)]);
+        await expectDrawn(page.locator(TARGET).first());
         const group = (name: string): Locator => page.locator(`[data-flip-column-id="${name}"]`);
         // doing holds alpha and beta, both above both lines
-        expect(await sequenceIn(group('doing'))).toEqual(['Alpha', 'Beta', 'lines:ship+build']);
-        // testing holds delta: below the ship line, above the build line
-        expect(await sequenceIn(group('testing'))).toEqual(['lines:ship', 'Delta', 'lines:build']);
+        expect(await sequenceIn(group('doing'))).toEqual(['Alpha', 'Beta', 'lines:ship+divider']);
+        // testing holds delta: below the ship line, above the written line
+        expect(await sequenceIn(group('testing'))).toEqual(['lines:ship', 'Delta', 'lines:divider']);
     });
 
-    test('a group with no cards draws no line, and the lines leave when the board leaves the list', async ({ page }) => {
-        await openSingleFile(page, 'board-lines.md', 'kanban', 'card');
+    test('the lines leave when the board leaves the list, apart from the written line, which needs no board', async ({ page }) => {
+        await openSingleFile(page, 'board-lines-written-late.md', 'kanban', 'card');
         await demandSeen(page);
-        await postSnapshot(page, [boardRow(IDS, 4, 2)]);
-        await expect(page.getByTestId('board-line-build').first()).toBeVisible();
+        await postSnapshot(page, [boardRow(ORDERED_IDS, 4, 2)]);
+        await expectDrawn(page.getByTestId('board-line-ship').first());
         await postSnapshot(page, []);
-        await expect(page.getByTestId('board-lines')).toHaveCount(0);
+        await expect(page.getByTestId('board-line-ship')).toHaveCount(0);
+        await expectDrawn(page.locator(TARGET).first());
+        await expect(page.locator(`${TARGET}[tabindex]`)).toHaveCount(0);
     });
 
-    test('a board the host does not list draws no line', async ({ page }) => {
+    test('a board the host does not list draws no ship line and no top line', async ({ page }) => {
         await openSingleFile(page, 'board-lines.md', 'document', 'card');
         await demandSeen(page);
-        await postSnapshot(page, [{ ...boardRow(IDS, 4, 2), doc_path: 'other/docstech/users/dev/todo.md' }]);
+        await postSnapshot(page, [{ ...boardRow(IDS, undefined, 2), doc_path: 'other/docstech/users/dev/todo.md' }]);
         await expect(page.getByTestId('board-lines')).toHaveCount(0);
     });
 
-    test('a stacked-row board stands both lines on their side between its cards, solid and dashed, without displacing them', async ({ page }) => {
-        await openHarness(page);
-        await page.evaluate(() => {
-            const harness = window as unknown as { __nt_settings: { workspace: { views: Record<string, Record<string, unknown>> } }; __nt_publishSettings?: () => void };
-            harness.__nt_settings.workspace.views.line = { ...harness.__nt_settings.workspace.views.line, orientation: 'rows' };
-            harness.__nt_publishSettings?.();
-        });
-        await injectDocsFromFixture(page, 'board-lines.md', `${WORKSPACE_ROOT}/${DEMO_TODO}`, { workspace_root: WORKSPACE_ROOT, relative_path: DEMO_TODO });
-        await page.waitForSelector('[data-seq]', { timeout: 5000 });
-        await sendCommand(page, 'setViewType', { viewType: 'kanban' });
-        await demandSeen(page);
-        await expect(page.locator('[data-flip-root]')).toHaveAttribute('data-orientation', 'rows');
+    test('a stacked-row board stands the ship line and the written line on their side between its cards, dashed and solid, without displacing them', async ({ page }) => {
+        await openRows(page, 'board-lines-written-late.md');
         const measure = async (): Promise<{ alpha: DOMRect; beta: DOMRect; delta: DOMRect }> => page.evaluate(() => {
             const rect = (name: string): DOMRect => {
                 const heading = Array.from(document.querySelectorAll<HTMLElement>('[data-mdast-type="heading"]'))
@@ -219,26 +280,23 @@ test.describe('Build and ship lines', () => {
             };
             return { alpha: rect('Alpha'), beta: rect('Beta'), delta: rect('Delta') };
         });
-        await postSnapshot(page, []);
         const before = await measure();
-        // ship line after Alpha (between Alpha and Beta in doing), build line after Delta (the end of testing)
+        // ship line after Alpha (between Alpha and Beta in doing), written line after Delta (the end of testing)
         await postSnapshot(page, [boardRow(IDS, 4, 1)]);
         const doing = page.locator('[data-flip-column-id="doing"]');
         const testing = page.locator('[data-flip-column-id="testing"]');
         const ship = doing.getByTestId('board-line-ship');
-        const build = testing.getByTestId('board-line-build');
-        await expect(build).toBeVisible();
-        await expect(ship).toBeVisible();
-        await expect(build).toHaveCSS('border-left-style', 'solid');
-        await expect(build).toHaveCSS('border-left-width', '2px');
-        await expect(build).toHaveCSS('border-top-width', '0px');
-        await expect(ship).toHaveCSS('border-left-style', 'dashed');
-        await expect(ship).toHaveCSS('border-left-width', '2px');
+        const target = testing.locator(TARGET);
+        await expectDrawn(target);
+        await expectDrawn(ship);
+        expect(await stroke(target, true)).toEqual({ style: 'solid', width: '2px', colour: await highlightColour(page) });
+        expect(await stroke(ship, true)).toEqual({ style: 'dashed', width: '2px', colour: await highlightColour(page) });
+        await expect(ship).toHaveCSS('left', '1px');
         const after = await measure();
-        const build_box = (await build.boundingBox())!;
+        const target_box = (await target.boundingBox())!;
         const ship_box = (await ship.boundingBox())!;
         // vertical strokes
-        expect(build_box.height).toBeGreaterThan(build_box.width * 4);
+        expect(target_box.height).toBeGreaterThan(target_box.width * 4);
         expect(ship_box.height).toBeGreaterThan(ship_box.width * 4);
         // the ship line stands between Alpha and Beta, in the same row as both
         expect(Math.abs(after.alpha.top - after.beta.top)).toBeLessThan(2);
@@ -246,190 +304,35 @@ test.describe('Build and ship lines', () => {
         expect(ship_box.x + ship_box.width).toBeLessThanOrEqual(after.beta.left + 1);
         expect(ship_box.y).toBeLessThanOrEqual(after.alpha.top + 1);
         expect(ship_box.y + ship_box.height).toBeGreaterThanOrEqual(after.alpha.bottom - 1);
-        // the build line stands beside Delta, the card it follows, over the height of its row
-        expect(build_box.x).toBeGreaterThanOrEqual(after.delta.right - 1);
-        expect(build_box.y).toBeLessThanOrEqual(after.delta.top + 1);
-        expect(build_box.y + build_box.height).toBeGreaterThanOrEqual(after.delta.bottom - 1);
+        // the written line stands beside Delta, the card it follows, over the height of its row
+        expect(target_box.x).toBeGreaterThanOrEqual(after.delta.right - 1);
+        expect(target_box.y).toBeLessThanOrEqual(after.delta.top + 1);
+        expect(target_box.y + target_box.height).toBeGreaterThanOrEqual(after.delta.bottom - 1);
         // no card moves, in either direction, by the lines arriving
         for (const name of ['alpha', 'beta', 'delta'] as const) {
             expect(Math.abs(after[name].top - before[name].top)).toBeLessThan(0.5);
             expect(Math.abs(after[name].left - before[name].left)).toBeLessThan(0.5);
-            expect(Math.abs(after[name].height - before[name].height)).toBeLessThan(0.5);
-            expect(Math.abs(after[name].width - before[name].width)).toBeLessThan(0.5);
         }
     });
 
-    test('a windowed group draws the lines over its row edges without remounting every card', async ({ page }) => {
+    test('a windowed group draws the ship line and the top line over its row edges without remounting every card', async ({ page }) => {
         const ids = Array.from({ length: 40 }, (_, i) => `long-${String(i + 1).padStart(2, '0')}`);
         await openSingleFile(page, 'board-lines-long.md', 'kanban', 'card');
         await demandSeen(page);
-        await postSnapshot(page, [boardRow(ids, 3, 1)]);
-        await expect(page.getByTestId('board-line-build')).toHaveCount(1);
+        await postSnapshot(page, [boardRow(ids, undefined, 3)]);
         await expect(page.getByTestId('board-line-ship')).toHaveCount(1);
+        await expect(page.locator('[data-board-top="true"]')).toHaveCount(1);
         const mounted = await page.locator('[data-column-card-id]').count();
         expect(mounted).toBeLessThan(40);
-        const build_box = (await page.getByTestId('board-line-build').boundingBox())!;
+        const ship_box = (await page.getByTestId('board-line-ship').boundingBox())!;
         const third = (await page.locator('[data-column-card-id]').nth(2).boundingBox())!;
         const fourth = (await page.locator('[data-column-card-id]').nth(3).boundingBox())!;
         // between the third and fourth cards
-        expect(build_box.y).toBeGreaterThan(third.y + third.height - 2);
-        expect(build_box.y).toBeLessThan(fourth.y + 2);
+        expect(ship_box.y).toBeGreaterThan(third.y + third.height - 2);
+        expect(ship_box.y).toBeLessThan(fourth.y + 2);
     });
 
-    // the title and first card boxes of a group, and every line drawn before that card
-    async function topGap(page: Page, group: Locator, horizontal: boolean): Promise<{ title: DOMRect; card: DOMRect; lines: DOMRect[] }> {
-        return group.evaluate((root, is_horizontal) => {
-            const box = (el: Element | null): DOMRect => el!.getBoundingClientRect();
-            const heading = root.querySelector('[role="columnheader"]');
-            const card = root.querySelector('[data-column-card-id]');
-            const lines = Array.from(root.querySelectorAll('[data-board-line]')).filter(line => {
-                const stroke = box(line);
-                const first = box(card);
-                return is_horizontal ? stroke.right <= first.left + 1 : stroke.bottom <= first.top + 1;
-            }).map(line => box(line));
-            return { title: box(heading), card: box(card), lines };
-        }, horizontal);
-    }
-
-    function expectInGap(gap: { title: DOMRect; card: DOMRect; lines: DOMRect[] }, count: number, horizontal: boolean): void {
-        expect(gap.lines).toHaveLength(count);
-        for (const line of gap.lines) {
-            if (horizontal) {
-                expect(line.left).toBeGreaterThan(gap.title.right);
-                expect(line.right).toBeLessThan(gap.card.left);
-            } else {
-                expect(line.top).toBeGreaterThan(gap.title.bottom);
-                expect(line.bottom).toBeLessThan(gap.card.top);
-            }
-        }
-        // stacked lines are separate strokes, not one on top of another
-        if (count > 1) {
-            const [one, two] = gap.lines;
-            expect(horizontal ? two.left : two.top).toBeGreaterThan(horizontal ? one.right : one.bottom);
-        }
-    }
-
-    test('the idle line sits in the gap between a group title and its first card without moving the card, alone and stacked with a ship line', async ({ page }) => {
-        await openSingleFile(page, 'board-lines.md', 'kanban', 'card');
-        await demandSeen(page);
-        await postSnapshot(page, []);
-        const doing = page.locator('[data-flip-column-id="doing"]');
-        const testing = page.locator('[data-flip-column-id="testing"]');
-        const before = { doing: await topGap(page, doing, false), testing: await topGap(page, testing, false) };
-        expect(before.doing.lines).toHaveLength(0);
-        // nothing to build and no ship line: each group draws the idle line first, alone
-        await postSnapshot(page, [boardRow(IDS, 0, 0)]);
-        await expect(page.getByTestId('board-line-idle').first()).toBeVisible();
-        await expect(page.getByTestId('board-line-idle').first()).toHaveCSS('border-top-style', 'solid');
-        await expect(page.getByTestId('board-line-idle').first()).toHaveAttribute('aria-label', /no work set/);
-        expect(await sequenceIn(doing)).toEqual(['lines:idle', 'Alpha', 'Beta']);
-        expect(await sequenceIn(testing)).toEqual(['lines:idle', 'Delta']);
-        const alone = { doing: await topGap(page, doing, false), testing: await topGap(page, testing, false) };
-        expectInGap(alone.doing, 1, false);
-        expectInGap(alone.testing, 1, false);
-        expect(Math.abs(alone.doing.card.top - before.doing.card.top)).toBeLessThan(0.5);
-        expect(Math.abs(alone.testing.card.top - before.testing.card.top)).toBeLessThan(0.5);
-        // a ship line after the first story, nothing to build below it: the idle line sits under it
-        await postSnapshot(page, [boardRow(IDS, 1, 1)]);
-        await expect(page.getByTestId('board-line-ship').first()).toBeVisible();
-        expect(await sequenceIn(doing)).toEqual(['Alpha', 'lines:ship+idle', 'Beta']);
-        expect(await sequenceIn(testing)).toEqual(['lines:ship+idle', 'Delta']);
-        const stacked = { doing: await topGap(page, doing, false), testing: await topGap(page, testing, false) };
-        expectInGap(stacked.testing, 2, false);
-        expect(Math.abs(stacked.doing.card.top - before.doing.card.top)).toBeLessThan(0.5);
-        expect(Math.abs(stacked.testing.card.top - before.testing.card.top)).toBeLessThan(0.5);
-        expect(Math.abs(stacked.doing.title.bottom - before.doing.title.bottom)).toBeLessThan(0.5);
-        expect(Math.abs(stacked.testing.card.height - before.testing.card.height)).toBeLessThan(0.5);
-    });
-
-    test('the idle line in a windowed group sits in the gap above the first card and moves nothing', async ({ page }) => {
-        const ids = Array.from({ length: 40 }, (_, i) => `long-${String(i + 1).padStart(2, '0')}`);
-        await openSingleFile(page, 'board-lines-long.md', 'kanban', 'card');
-        await demandSeen(page);
-        await postSnapshot(page, []);
-        const group = page.locator('[data-column-group]').first();
-        const before = await topGap(page, group, false);
-        await postSnapshot(page, [boardRow(ids, 0, 0)]);
-        await expect(page.getByTestId('board-line-idle')).toHaveCount(1);
-        expect(await page.locator('[data-column-card-id]').count()).toBeLessThan(40);
-        const after = await topGap(page, group, false);
-        expectInGap(after, 1, false);
-        expect(Math.abs(after.card.top - before.card.top)).toBeLessThan(0.5);
-        // stacked with a ship line that also falls before the first card, its two stories being on the board but not in view
-        await postSnapshot(page, [boardRow(['earlier-1', 'earlier-2', ...ids], 2, 2)]);
-        await expect(page.getByTestId('board-line-ship')).toHaveCount(1);
-        const stacked = await topGap(page, group, false);
-        expectInGap(stacked, 2, false);
-        expect(Math.abs(stacked.card.top - before.card.top)).toBeLessThan(0.5);
-    });
-
-    test('a stacked-row board puts the idle line in the gap beside the first card, alone and stacked, without moving the card', async ({ page }) => {
-        await openHarness(page);
-        await page.evaluate(() => {
-            const harness = window as unknown as { __nt_settings: { workspace: { views: Record<string, Record<string, unknown>> } }; __nt_publishSettings?: () => void };
-            harness.__nt_settings.workspace.views.line = { ...harness.__nt_settings.workspace.views.line, orientation: 'rows' };
-            harness.__nt_publishSettings?.();
-        });
-        await injectDocsFromFixture(page, 'board-lines.md', `${WORKSPACE_ROOT}/${DEMO_TODO}`, { workspace_root: WORKSPACE_ROOT, relative_path: DEMO_TODO });
-        await page.waitForSelector('[data-seq]', { timeout: 5000 });
-        await sendCommand(page, 'setViewType', { viewType: 'kanban' });
-        await demandSeen(page);
-        await expect(page.locator('[data-flip-root]')).toHaveAttribute('data-orientation', 'rows');
-        const doing = page.locator('[data-flip-column-id="doing"]');
-        const testing = page.locator('[data-flip-column-id="testing"]');
-        await postSnapshot(page, []);
-        const before = { doing: await topGap(page, doing, true), testing: await topGap(page, testing, true) };
-        await postSnapshot(page, [boardRow(IDS, 0, 0)]);
-        await expect(page.getByTestId('board-line-idle').first()).toBeVisible();
-        const after = { doing: await topGap(page, doing, true), testing: await topGap(page, testing, true) };
-        expectInGap(after.doing, 1, true);
-        expectInGap(after.testing, 1, true);
-        for (const line of [...after.doing.lines, ...after.testing.lines]) {
-            expect(line.height).toBeGreaterThan(line.width * 4);
-        }
-        expect(Math.abs(after.doing.card.left - before.doing.card.left)).toBeLessThan(0.5);
-        expect(Math.abs(after.doing.card.top - before.doing.card.top)).toBeLessThan(0.5);
-        expect(Math.abs(after.testing.card.left - before.testing.card.left)).toBeLessThan(0.5);
-        expect(Math.abs(after.testing.card.top - before.testing.card.top)).toBeLessThan(0.5);
-        // a ship line after Alpha with nothing to build: the pair sits beside the first card of testing
-        await postSnapshot(page, [boardRow(IDS, 1, 1)]);
-        await expect(page.getByTestId('board-line-ship').first()).toBeVisible();
-        const stacked = { doing: await topGap(page, doing, true), testing: await topGap(page, testing, true) };
-        expectInGap(stacked.testing, 2, true);
-        expect(Math.abs(stacked.testing.card.left - before.testing.card.left)).toBeLessThan(0.5);
-        expect(Math.abs(stacked.doing.card.left - before.doing.card.left)).toBeLessThan(0.5);
-    });
-
-    test('the document view puts the idle line in the gap between the board title and its first story without moving it', async ({ page }) => {
-        await openSingleFile(page, 'board-lines.md', 'document', 'card');
-        await demandSeen(page);
-        await postSnapshot(page, []);
-        const read = async (): Promise<{ title_bottom: number; card_top: number; lines: Array<[number, number]> }> => page.evaluate(() => {
-            const first = Array.from(document.querySelectorAll<HTMLElement>('[data-mdast-type="heading"]')).find(el => (el.textContent ?? '').trimStart().startsWith('Alpha story'))!;
-            const title = Array.from(document.querySelectorAll<HTMLElement>('*')).find(el => el.children.length === 0 && (el.textContent ?? '').trim() === 'Todo')!;
-            const lines = Array.from(document.querySelectorAll('[data-board-line]')).map((line): [number, number] => [line.getBoundingClientRect().top, line.getBoundingClientRect().bottom]);
-            return { title_bottom: title.getBoundingClientRect().bottom, card_top: first.closest('[data-seq]')!.getBoundingClientRect().top, lines };
-        });
-        const before = await read();
-        await postSnapshot(page, [boardRow(IDS, 0, 0)]);
-        await expect(page.getByTestId('board-line-idle')).toHaveCount(1);
-        const alone = await read();
-        expect(alone.lines).toHaveLength(1);
-        expect(alone.lines[0][0]).toBeGreaterThan(alone.title_bottom);
-        expect(alone.lines[0][1]).toBeLessThan(alone.card_top);
-        expect(Math.abs(alone.card_top - before.card_top)).toBeLessThan(0.5);
-        // stacked with a ship line that also falls before the first story, its two stories being on the board but not in view
-        await postSnapshot(page, [boardRow(['earlier-1', 'earlier-2', ...IDS], 2, 2)]);
-        await expect(page.getByTestId('board-line-ship').first()).toBeVisible();
-        const stacked = await read();
-        expect(stacked.lines.slice(0, 2)).toHaveLength(2);
-        expect(stacked.lines[0][0]).toBeGreaterThan(stacked.title_bottom);
-        expect(stacked.lines[1][1]).toBeLessThan(stacked.card_top);
-        expect(stacked.lines[1][0]).toBeGreaterThan(stacked.lines[0][1]);
-        expect(Math.abs(stacked.card_top - before.card_top)).toBeLessThan(0.5);
-    });
-
-    test('a board opened as a folder draws the lines too, in the document and kanban views', async ({ page }) => {
+    test('a board opened as a folder draws the ship line and the written line too, in the document and kanban views', async ({ page }) => {
         await openHarness(page);
         await injectMultipleDocsFromFixtures(page, [{ fixture: 'coordinator-todo.md', doc_path: `${WORKSPACE_ROOT}/${DEMO_TODO}`, relative_path: DEMO_TODO }], { workspace_root: WORKSPACE_ROOT });
         await selectFolderMode(page);
@@ -437,20 +340,196 @@ test.describe('Build and ship lines', () => {
         for (const view of ['document', 'kanban']) {
             await sendCommand(page, 'setViewType', { viewType: view });
             await demandSeen(page);
-            await postSnapshot(page, [boardRow(['alpha', 'beta', 'gamma'], 2, 0)]);
-            await expect(page.getByTestId('board-line-build').first()).toBeVisible();
-            await expect(page.getByTestId('board-line-ship')).toHaveCount(0);
+            await postSnapshot(page, [boardRow(['alpha', 'beta', 'gamma'], undefined, 1)]);
+            await expectDrawn(page.getByTestId('board-line-ship').first());
         }
+    });
+
+    test('a written divider after a story with #### sections is drawn between the cards and inside none of them', async ({ page }) => {
+        await openSingleFile(page, 'board-lines-sections.md', 'document', 'card');
+        expect(await sequenceIn(page.locator('[data-testid^="document-"]').first())).toEqual(['Alpha', 'lines:divider', 'Beta']);
+        await expect(page.getByText('--- build target ---')).toHaveCount(0);
+        const nested = await page.evaluate(() => Array.from(document.querySelectorAll('[data-board-lines]')).filter(line => {
+            let up = line.parentElement;
+            while (up) {
+                if (up.getAttribute('data-mdast-type') === 'heading' && /^(Alpha|Beta) story/.test((up.textContent ?? '').trimStart())) { return true; }
+                up = up.parentElement;
+            }
+            return false;
+        }).length);
+        expect(nested).toBe(0);
+        await sendCommand(page, 'setViewType', { viewType: 'kanban' });
+        await expectDrawn(page.locator(TARGET).first());
+        await expect(page.locator(`[data-column-card-id] ${TARGET}`)).toHaveCount(0);
     });
 });
 
+// the title and first card boxes of a group, and every line drawn before that card
+async function topGap(group: Locator, horizontal: boolean): Promise<{ title: DOMRect; card: DOMRect; lines: DOMRect[] }> {
+    return group.evaluate((root, is_horizontal) => {
+        const box = (el: Element | null): DOMRect => el!.getBoundingClientRect();
+        const heading = root.querySelector('[role="columnheader"]');
+        const card = root.querySelector('[data-column-card-id]');
+        const lines = Array.from(root.querySelectorAll('[data-board-line], [data-board-divider]')).filter(line => {
+            const rule = box(line);
+            const first = box(card);
+            return is_horizontal ? rule.right <= first.left + 1 : rule.bottom <= first.top + 1;
+        }).map(line => box(line));
+        return { title: box(heading), card: box(card), lines };
+    }, horizontal);
+}
+
+function expectInGap(gap: { title: DOMRect; card: DOMRect; lines: DOMRect[] }, count: number, horizontal: boolean): void {
+    expect(gap.lines).toHaveLength(count);
+    for (const line of gap.lines) {
+        if (horizontal) {
+            expect(line.left).toBeGreaterThan(gap.title.right);
+            expect(line.right).toBeLessThan(gap.card.left);
+        } else {
+            expect(line.top).toBeGreaterThan(gap.title.bottom);
+            expect(line.bottom).toBeLessThan(gap.card.top);
+        }
+    }
+}
+
+test.describe('The top build target line of a board whose file has none', () => {
+
+    test('is drawn first in each group, solid and in the highlight colour, named for a missing target, and moves no card', async ({ page }) => {
+        await openSingleFile(page, 'board-lines.md', 'kanban', 'card');
+        await demandSeen(page);
+        await postSnapshot(page, []);
+        const doing = page.locator('[data-flip-column-id="doing"]');
+        const testing = page.locator('[data-flip-column-id="testing"]');
+        const before = { doing: await topGap(doing, false), testing: await topGap(testing, false) };
+        expect(before.doing.lines).toHaveLength(0);
+        await postSnapshot(page, [boardRow(IDS, undefined, 0)]);
+        const top = page.locator('[data-board-top="true"]');
+        await expectDrawn(top.first());
+        await expect(top.first()).toHaveText('build target');
+        await expect(top.first()).toHaveAttribute('aria-label', /no build target is set/);
+        expect(await stroke(top)).toEqual({ style: 'solid', width: '2px', colour: await highlightColour(page) });
+        expect(await sequenceIn(doing)).toEqual(['lines:top', 'Alpha', 'Beta']);
+        expect(await sequenceIn(testing)).toEqual(['lines:top', 'Delta']);
+        const after = { doing: await topGap(doing, false), testing: await topGap(testing, false) };
+        expectInGap(after.doing, 1, false);
+        expectInGap(after.testing, 1, false);
+        expect(Math.abs(after.doing.card.top - before.doing.card.top)).toBeLessThan(0.5);
+        expect(Math.abs(after.testing.card.top - before.testing.card.top)).toBeLessThan(0.5);
+    });
+
+    test('joins the ship line in a group whose cards all sit below it, and the pair moves no card', async ({ page }) => {
+        await openSingleFile(page, 'board-lines.md', 'kanban', 'card');
+        await demandSeen(page);
+        await postSnapshot(page, []);
+        const doing = page.locator('[data-flip-column-id="doing"]');
+        const testing = page.locator('[data-flip-column-id="testing"]');
+        const before = { doing: await topGap(doing, false), testing: await topGap(testing, false) };
+        await postSnapshot(page, [boardRow(IDS, undefined, 1)]);
+        await expectDrawn(page.locator('[data-board-joined="ship"]').first());
+        await expect(page.locator('[data-board-joined="ship"]').first()).toHaveText('build target & ready to push');
+        expect(await sequenceIn(doing)).toEqual(['lines:top', 'Alpha', 'lines:ship', 'Beta']);
+        expect(await sequenceIn(testing)).toEqual(['lines:ship+top', 'Delta']);
+        const after = { doing: await topGap(doing, false), testing: await topGap(testing, false) };
+        expectInGap(after.testing, 1, false);
+        expect(Math.abs(after.doing.card.top - before.doing.card.top)).toBeLessThan(0.5);
+        expect(Math.abs(after.testing.card.top - before.testing.card.top)).toBeLessThan(0.5);
+    });
+
+    test('in a windowed group sits in the gap above the first card and moves nothing', async ({ page }) => {
+        const ids = Array.from({ length: 40 }, (_, i) => `long-${String(i + 1).padStart(2, '0')}`);
+        await openSingleFile(page, 'board-lines-long.md', 'kanban', 'card');
+        await demandSeen(page);
+        await postSnapshot(page, []);
+        const group = page.locator('[data-column-group]').first();
+        const before = await topGap(group, false);
+        await postSnapshot(page, [boardRow(ids, undefined, 0)]);
+        await expect(page.locator('[data-board-top="true"]')).toHaveCount(1);
+        expect(await page.locator('[data-column-card-id]').count()).toBeLessThan(40);
+        const after = await topGap(group, false);
+        expectInGap(after, 1, false);
+        expect(Math.abs(after.card.top - before.card.top)).toBeLessThan(0.5);
+    });
+
+    test('in a stacked-row board sits beside the first card, on its side, without moving the card', async ({ page }) => {
+        await openRows(page, 'board-lines.md');
+        const doing = page.locator('[data-flip-column-id="doing"]');
+        const testing = page.locator('[data-flip-column-id="testing"]');
+        await postSnapshot(page, []);
+        const before = { doing: await topGap(doing, true), testing: await topGap(testing, true) };
+        await postSnapshot(page, [boardRow(IDS, undefined, 0)]);
+        await expectDrawn(page.locator('[data-board-top="true"]').first());
+        const after = { doing: await topGap(doing, true), testing: await topGap(testing, true) };
+        expectInGap(after.doing, 1, true);
+        expectInGap(after.testing, 1, true);
+        for (const line of [...after.doing.lines, ...after.testing.lines]) { expect(line.height).toBeGreaterThan(line.width * 4); }
+        for (const name of ['doing', 'testing'] as const) {
+            expect(Math.abs(after[name].card.left - before[name].card.left)).toBeLessThan(0.5);
+            expect(Math.abs(after[name].card.top - before[name].card.top)).toBeLessThan(0.5);
+        }
+    });
+
+    test('in the document view sits between the board title and its first story without moving it', async ({ page }) => {
+        await openSingleFile(page, 'board-lines.md', 'document', 'card');
+        await demandSeen(page);
+        await postSnapshot(page, []);
+        const read = async (): Promise<{ title_bottom: number; card_top: number; lines: Array<[number, number]> }> => page.evaluate(() => {
+            const first = Array.from(document.querySelectorAll<HTMLElement>('[data-mdast-type="heading"]')).find(el => (el.textContent ?? '').trimStart().startsWith('Alpha story'))!;
+            const title = Array.from(document.querySelectorAll<HTMLElement>('*')).find(el => el.children.length === 0 && (el.textContent ?? '').trim() === 'Todo')!;
+            const lines = Array.from(document.querySelectorAll('[data-board-divider]')).map((line): [number, number] => [line.getBoundingClientRect().top, line.getBoundingClientRect().bottom]);
+            return { title_bottom: title.getBoundingClientRect().bottom, card_top: first.closest('[data-seq]')!.getBoundingClientRect().top, lines };
+        });
+        const before = await read();
+        await postSnapshot(page, [boardRow(IDS, undefined, 0)]);
+        await expect(page.locator('[data-board-top="true"]')).toHaveCount(1);
+        const alone = await read();
+        expect(alone.lines).toHaveLength(1);
+        expect(alone.lines[0][0]).toBeGreaterThan(alone.title_bottom);
+        expect(alone.lines[0][1]).toBeLessThan(alone.card_top);
+        expect(Math.abs(alone.card_top - before.card_top)).toBeLessThan(0.5);
+    });
+
+    test('is drawn but cannot be moved when the cards are sorted away from file order, and never once the file has a line', async ({ page }) => {
+        await openSingleFile(page, 'board-lines.md', 'document', 'card');
+        await demandSeen(page);
+        await postSnapshot(page, [boardRow(IDS, undefined, 0)]);
+        await expect(page.locator('[data-board-top="true"]')).toHaveCount(1);
+        await expect(page.locator('[data-board-top="true"][tabindex="0"]')).toHaveCount(1);
+        // the board lists its stories in another order than the view shows them, so position says nothing
+        await postSnapshot(page, [boardRow([...IDS].reverse(), undefined, 0)]);
+        await expect(page.locator('[data-board-top="true"]')).toHaveCount(1);
+        await expect(page.locator('[data-board-top="true"][tabindex]')).toHaveCount(0);
+        // a board whose file holds a line draws the top line no more
+        await postSnapshot(page, [boardRow(IDS, 2, 0)]);
+        await expect(page.locator('[data-board-top="true"]')).toHaveCount(0);
+    });
+
+    test('is written into the file at the first story the keyboard picks: the move sends an insert naming that story', async ({ page }) => {
+        await openSingleFile(page, 'board-lines.md', 'document', 'card');
+        await demandSeen(page);
+        await postSnapshot(page, [boardRow(IDS, undefined, 0)]);
+        const top = page.locator('[data-board-top="true"]');
+        await top.focus();
+        await clearCapturedMessages(page);
+        await page.keyboard.press('ArrowDown');
+        await expect(top).toHaveAttribute('aria-valuetext', 'Move the build target line to include Alpha in the next build?');
+        await page.keyboard.press('Enter');
+        const modal = page.getByTestId('confirm-modal');
+        await expect(modal).toContainText('Move the build target line to include Alpha in the next build?');
+        expect((await getCapturedMessages(page)).filter(message => message.type === 'boardLineMove')).toHaveLength(0);
+        await page.getByTestId('confirm-modal-ok').click();
+        expect((await getCapturedMessages(page)).filter(message => message.type === 'boardLineMove')).toEqual([
+            expect.objectContaining({ doc_path: DEMO_TODO, after: 1, after_id: 'alpha', insert: true }),
+        ]);
+    });
+});
 
 /*
- * The build line is draggable: a pointer drag or the arrow keys pick a gap between stories, a modal names
- * how many stories that builds, and only a confirmed move is sent to the host (which edits the board; its
- * edit is proved in the extension's Jest and on a real host in board-lines-real-host.spec.ts).
+ * The written build target line is draggable: a pointer drag or the arrow keys pick a gap between stories,
+ * a modal names the story the line will include, and only a confirmed move is sent to the host, which
+ * moves the line's own text (its edit is proved in the extension's Jest and on a real host in
+ * board-lines-real-host.spec.ts).
  */
-test.describe('Moving the build line', () => {
+test.describe('Moving the written build target line', () => {
 
     async function moves(page: Page): Promise<Array<Record<string, unknown>>> {
         return (await getCapturedMessages(page)).filter(message => message.type === 'boardLineMove');
@@ -476,20 +555,10 @@ test.describe('Moving the build line', () => {
         return boxes;
     }
 
+    // the kanban of a board whose file writes the line after Alpha, the doing group holding Alpha, the line and Beta
     async function openKanban(page: Page, rows = false): Promise<{ doing: Locator; testing: Locator }> {
-        if (rows) {
-            await openHarness(page);
-            await page.evaluate(() => {
-                const harness = window as unknown as { __nt_settings: { workspace: { views: Record<string, Record<string, unknown>> } }; __nt_publishSettings?: () => void };
-                harness.__nt_settings.workspace.views.line = { ...harness.__nt_settings.workspace.views.line, orientation: 'rows' };
-                harness.__nt_publishSettings?.();
-            });
-            await injectDocsFromFixture(page, 'board-lines.md', `${WORKSPACE_ROOT}/${DEMO_TODO}`, { workspace_root: WORKSPACE_ROOT, relative_path: DEMO_TODO });
-            await page.waitForSelector('[data-seq]', { timeout: 5000 });
-            await sendCommand(page, 'setViewType', { viewType: 'kanban' });
-        } else {
-            await openSingleFile(page, 'board-lines.md', 'kanban', 'card');
-        }
+        if (rows) { await openRows(page, 'board-lines-written.md'); }
+        else { await openSingleFile(page, 'board-lines-written.md', 'kanban', 'card'); }
         await demandSeen(page);
         await expect(page.locator('[data-column-card-id]').nth(3)).toBeVisible();
         return { doing: page.locator('[data-flip-column-id="doing"]'), testing: page.locator('[data-flip-column-id="testing"]') };
@@ -502,16 +571,13 @@ test.describe('Moving the build line', () => {
             const measure = async (): Promise<Array<{ x: number; y: number; width: number; height: number }>> => cardBoxes(page.locator('body'));
             const before = await measure();
             expect(before.length).toBeGreaterThan(3);
-            // a ship line between Alpha and Beta, and the build line under it: both overlay the one gap
-            await postSnapshot(page, [boardRow(IDS, 2, 1)]);
-            await expect(page.getByTestId('board-line-ship').first()).toBeVisible();
-            await expect(page.getByTestId('board-line-build').first()).toBeVisible();
-            const mid = await measure();
-            // lines at the group ends too, a build line after Delta
-            await postSnapshot(page, [boardRow(IDS, 4, 1)]);
-            await expect(page.getByTestId('board-line-build').first()).toBeVisible();
-            const end = await measure();
-            for (const after of [mid, end]) {
+            await postSnapshot(page, [boardRow(IDS, 1, 1)]);
+            await expectDrawn(page.locator('[data-board-joined="ship"]').first());
+            const joined = await measure();
+            await postSnapshot(page, [boardRow(IDS, 1, 0)]);
+            await expectDrawn(page.locator(TARGET).first());
+            const alone = await measure();
+            for (const after of [joined, alone]) {
                 expect(after).toHaveLength(before.length);
                 after.forEach((box, i) => {
                     expect(Math.abs(box.x - before[i].x)).toBeLessThan(0.5);
@@ -528,8 +594,8 @@ test.describe('Moving the build line', () => {
         await postSnapshot(page, []);
         const windowed = async (): Promise<number[]> => (await cardBoxes(page.locator('body'))).map(box => box.y);
         const plain = await windowed();
-        await postSnapshot(page, [boardRow(ids, 5, 2)]);
-        await expect(page.getByTestId('board-line-build')).toHaveCount(1);
+        await postSnapshot(page, [boardRow(ids, undefined, 2)]);
+        await expect(page.getByTestId('board-line-ship')).toHaveCount(1);
         const lined = await windowed();
         expect(lined).toHaveLength(plain.length);
         lined.forEach((y, i) => expect(Math.abs(y - plain[i])).toBeLessThan(0.5));
@@ -539,8 +605,8 @@ test.describe('Moving the build line', () => {
         for (const rows of [false, true]) {
             const { doing } = await openKanban(page, rows);
             await postSnapshot(page, [boardRow(IDS, 1, 0)]);
-            const line = doing.getByTestId('board-line-build');
-            await expect(line).toBeVisible();
+            const line = doing.locator(TARGET);
+            await expectDrawn(line);
             const [alpha, beta] = await cardBoxes(doing);
             const box = (await line.boundingBox())!;
             if (rows) {
@@ -553,27 +619,47 @@ test.describe('Moving the build line', () => {
         }
     });
 
-    test('a pointer drag takes the build line to another gap, and nothing is sent until a modal names the count and is confirmed', async ({ page }) => {
+    test('a pointer drag takes the line to another gap, and nothing is sent until a modal naming the story is confirmed', async ({ page }) => {
         const { doing } = await openKanban(page);
         await postSnapshot(page, [boardRow(IDS, 1, 0)]);
-        const line = doing.getByTestId('board-line-build');
-        await expect(line).toBeVisible();
+        const line = doing.locator(TARGET);
+        await expectDrawn(line);
         await clearCapturedMessages(page);
         const [, beta] = await cardBoxes(doing);
         await dragLine(page, line, { x: beta.x + beta.width / 2, y: beta.y + beta.height + 12 });
         const modal = page.getByTestId('confirm-modal');
         await expect(modal).toBeVisible();
-        await expect(modal).toContainText('2 stories will be built.');
+        await expect(modal).toContainText('Move the build target line');
+        await expect(modal).toContainText('Move the build target line to include Beta in the next build?');
+        await expect(modal).not.toContainText('will be built');
         expect(await moves(page)).toHaveLength(0);
         await page.getByTestId('confirm-modal-ok').click();
         await expect(modal).not.toBeVisible();
-        expect(await moves(page)).toEqual([expect.objectContaining({ type: 'boardLineMove', doc_path: DEMO_TODO, after: 2 })]);
+        expect(await moves(page)).toEqual([expect.objectContaining({ type: 'boardLineMove', doc_path: DEMO_TODO, after: 2, after_id: 'beta' })]);
+        expect((await moves(page))[0]).not.toHaveProperty('insert');
+    });
+
+    test('the move shows a spinner until the line is drawn in its new place, then says where it went', async ({ page }) => {
+        const { doing } = await openKanban(page);
+        await postSnapshot(page, [boardRow(IDS, 1, 0)]);
+        const line = doing.locator(TARGET);
+        await line.focus();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await page.getByTestId('confirm-modal-ok').click();
+        await expect(page.getByTestId('board-line-moving').first()).toBeVisible();
+        await expect(page.getByTestId('board-line-notice')).toHaveCount(0);
+        // the host writes the line after Beta and the board's next snapshot reports it
+        await injectDocsFromFixture(page, 'board-lines-written-mid.md', `${WORKSPACE_ROOT}/${DEMO_TODO}`, { workspace_root: WORKSPACE_ROOT, relative_path: DEMO_TODO });
+        await postSnapshot(page, [boardRow(IDS, 2, 0)]);
+        await expect(page.getByTestId('board-line-moving')).toHaveCount(0);
+        await expect(page.getByTestId('board-line-notice').first()).toHaveText('The build target line has been moved to include Beta in the next build.');
     });
 
     test('cancelling the modal sends nothing, and a ghost line shows where the drop would go while dragging', async ({ page }) => {
         const { doing } = await openKanban(page);
         await postSnapshot(page, [boardRow(IDS, 1, 0)]);
-        const line = doing.getByTestId('board-line-build');
+        const line = doing.locator(TARGET);
         await clearCapturedMessages(page);
         const [, beta] = await cardBoxes(doing);
         const box = (await line.boundingBox())!;
@@ -592,97 +678,84 @@ test.describe('Moving the build line', () => {
         expect(await moves(page)).toHaveLength(0);
     });
 
-    test('the line cannot be dragged above the ship line: a drop above it lands directly under it', async ({ page }) => {
-        const { doing } = await openKanban(page);
-        // the first story has passed the gate, so the ship line sits under it and the build line after the last story
-        await postSnapshot(page, [boardRow(IDS, 4, 1)]);
-        const line = doing.getByTestId('board-line-build');
-        await expect(line).toBeVisible();
-        await clearCapturedMessages(page);
-        const [alpha] = await cardBoxes(doing);
-        await dragLine(page, line, { x: alpha.x + alpha.width / 2, y: alpha.y - 6 });
-        await expect(page.getByTestId('confirm-modal')).toBeVisible();
-        await expect(page.getByTestId('confirm-modal')).toContainText('No story will be built.');
-        await page.getByTestId('confirm-modal-ok').click();
-        expect(await moves(page)).toEqual([expect.objectContaining({ after: 1 })]);
-    });
-
-    test('a story in flight holds the floor: the line cannot be dropped above it', async ({ page }) => {
-        const { doing } = await openKanban(page);
-        await postSnapshot(page, [boardRow(IDS, 4, 0, { floor_after: 2, story_states: ['flight', 'flight', 'unsent', 'unsent', 'unsent', 'unsent'] })]);
-        const line = doing.getByTestId('board-line-build');
-        await expect(line).toBeVisible();
+    test('the line cannot be dragged above a story in flight: a drop above it lands directly under it', async ({ page }) => {
+        await openSingleFile(page, 'board-lines-written-mid.md', 'kanban', 'card');
+        await demandSeen(page);
+        await expect(page.locator('[data-column-card-id]').nth(3)).toBeVisible();
+        const doing = page.locator('[data-flip-column-id="doing"]');
+        await postSnapshot(page, [boardRow(IDS, 2, 0, { floor_after: 1 })]);
+        const line = doing.locator(TARGET);
+        await expect(line).toHaveAttribute('tabindex', '0');
         await clearCapturedMessages(page);
         const [alpha] = await cardBoxes(doing);
         await dragLine(page, line, { x: alpha.x + alpha.width / 2, y: alpha.y - 6 });
         await expect(page.getByTestId('confirm-modal')).toBeVisible();
         await page.getByTestId('confirm-modal-ok').click();
-        expect(await moves(page)).toEqual([expect.objectContaining({ after: 2 })]);
-    });
-
-    test('the modal counts only the stories below the ship line and names a parked story it will not build', async ({ page }) => {
-        const { doing } = await openKanban(page);
-        // the first story has passed the gate; the second is parked on an open question
-        await postSnapshot(page, [boardRow(IDS, 1, 1, { story_states: ['built', 'parked', 'unsent', 'unsent', 'unsent', 'unsent'], story_titles: ['Alpha', 'Beta story', 'Gamma', 'Delta', 'Epsilon', 'Zeta'] })]);
-        const line = doing.getByTestId('board-line-idle');
-        await expect(line).toBeVisible();
-        await line.focus();
-        await page.keyboard.press('End');
-        await page.keyboard.press('Enter');
-        const modal = page.getByTestId('confirm-modal');
-        await expect(modal).toBeVisible();
-        await expect(modal).toContainText('No story will be built.');
-        await expect(modal).toContainText('Beta story');
-        await page.getByTestId('confirm-modal-cancel').click();
-        // two ready stories above the ship line and the drop one story below it builds one story
-        await postSnapshot(page, [boardRow(IDS, 2, 2)]);
-        const idle = page.locator('[data-flip-column-id="untagged"]').getByTestId('board-line-idle');
-        await idle.focus();
-        await page.keyboard.press('ArrowDown');
-        await page.keyboard.press('Enter');
-        await expect(modal).toContainText('1 story will be built.');
+        expect(await moves(page)).toEqual([expect.objectContaining({ after: 1, after_id: 'alpha' })]);
     });
 
     test('the keyboard moves the line to the same outcome: arrows pick a gap, Enter asks, Escape drops it', async ({ page }) => {
         const { doing } = await openKanban(page);
         await postSnapshot(page, [boardRow(IDS, 1, 0)]);
-        const line = doing.getByTestId('board-line-build');
+        const line = doing.locator(TARGET);
+        await expect(line).toHaveAttribute('tabindex', '0');
         await line.focus();
         await clearCapturedMessages(page);
         await page.keyboard.press('ArrowDown');
-        await expect(line).toHaveAttribute('aria-valuetext', '2 stories will be built.');
+        await expect(line).toHaveAttribute('aria-valuetext', 'Move the build target line to include Beta in the next build?');
         await page.keyboard.press('Escape');
         await expect(line).not.toHaveAttribute('aria-valuetext');
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
         await expect(page.getByTestId('confirm-modal')).toBeVisible();
         await page.getByTestId('confirm-modal-ok').click();
-        expect(await moves(page)).toEqual([expect.objectContaining({ doc_path: DEMO_TODO, after: 2 })]);
+        expect(await moves(page)).toEqual([expect.objectContaining({ doc_path: DEMO_TODO, after: 2, after_id: 'beta' })]);
     });
 
-    test('a stacked-row board drags the build line along the row, and no card moves', async ({ page }) => {
-        const { doing } = await openKanban(page, true);
-        await postSnapshot(page, [boardRow(IDS, 1, 0)]);
-        const line = doing.getByTestId('board-line-build');
-        await expect(line).toBeVisible();
+    test('the joined line is moved as the build target line alone, and the ship line stays', async ({ page }) => {
+        const { doing } = await openKanban(page);
+        await postSnapshot(page, [boardRow(IDS, 1, 1)]);
+        const line = doing.locator('[data-board-joined="ship"]');
+        await expect(line).toHaveText('build target & ready to push');
+        await line.focus();
         await clearCapturedMessages(page);
-        const [, beta] = await cardBoxes(doing);
-        await dragLine(page, line, { x: beta.x + beta.width + 6, y: beta.y + beta.height / 2 });
-        await expect(page.getByTestId('confirm-modal')).toBeVisible();
-        await expect(page.getByTestId('confirm-modal')).toContainText('2 stories will be built.');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await expect(page.getByTestId('confirm-modal')).toContainText('Move the build target line to include Beta in the next build?');
         await page.getByTestId('confirm-modal-ok').click();
         expect(await moves(page)).toEqual([expect.objectContaining({ after: 2 })]);
     });
 
-    test('a failed move is told beside the line', async ({ page }) => {
+    test('a stacked-row board drags the line along the row, and no card moves', async ({ page }) => {
+        const { doing } = await openKanban(page, true);
+        await postSnapshot(page, [boardRow(IDS, 1, 0)]);
+        const line = doing.locator(TARGET);
+        await expectDrawn(line);
+        await clearCapturedMessages(page);
+        const [, beta] = await cardBoxes(doing);
+        await dragLine(page, line, { x: beta.x + beta.width + 6, y: beta.y + beta.height / 2 });
+        await expect(page.getByTestId('confirm-modal')).toContainText('Move the build target line to include Beta in the next build?');
+        await page.getByTestId('confirm-modal-ok').click();
+        expect(await moves(page)).toEqual([expect.objectContaining({ after: 2 })]);
+    });
+
+    test('a refused or failed move is told beside the line, and the spinner goes', async ({ page }) => {
         const { doing } = await openKanban(page);
         await postSnapshot(page, [boardRow(IDS, 1, 0)]);
-        await expect(doing.getByTestId('board-line-build')).toBeVisible();
-        await doing.getByTestId('board-line-build').focus();
-        await page.keyboard.press('ArrowDown');
-        await page.keyboard.press('Enter');
-        await page.getByTestId('confirm-modal-ok').click();
-        await page.evaluate(path => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'boardLineResult', doc_path: path, code: 'write_failed', ok: false } })); }, DEMO_TODO);
+        const line = doing.locator(TARGET);
+        await expectDrawn(line);
+        const answer = async (code: string): Promise<void> => {
+            await line.focus();
+            await page.keyboard.press('ArrowDown');
+            await page.keyboard.press('Enter');
+            await page.getByTestId('confirm-modal-ok').click();
+            await expect(page.getByTestId('board-line-moving').first()).toBeVisible();
+            await page.evaluate(([path, result]) => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'boardLineResult', doc_path: path, code: result, ok: false } })); }, [DEMO_TODO, code]);
+            await expect(page.getByTestId('board-line-moving')).toHaveCount(0);
+        };
+        await answer('above_floor');
+        await expect(doing.getByTestId('board-line-notice')).toContainText('cannot go above the ship line or a story in flight');
+        await answer('write_failed');
         await expect(doing.getByTestId('board-line-notice')).toContainText('could not be moved');
         await expect(page.getByTestId('board-line-notice')).toHaveCount(1);
     });

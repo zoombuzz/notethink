@@ -8,9 +8,9 @@ const DEMO_TODO = 'demo/docstech/users/dev/todo.md';
 
 /*
  * A `--- label ---` line between two stories ends the story above it and is drawn as a labelled rule
- * between the cards either side, with the build target line drawn apart from the build and ship lines.
- * Jest proves the parse and where each divider falls; what only a browser shows is that the rule is
- * really drawn between the right cards in each view, takes no room, and is distinct from the build line.
+ * between the cards either side, the build target line in the highlight colour and any other divider in
+ * grey. Jest proves the parse and where each divider falls; what only a browser shows is that the rule is
+ * really drawn between the right cards in each view, takes no room, and differs from the ship line.
  */
 
 async function openBoard(page: Page, view: string, fixture = 'board-dividers.md'): Promise<void> {
@@ -27,7 +27,6 @@ async function postSnapshot(page: Page, build_after: number, ship_after: number)
         doc_path: DEMO_TODO,
         story_ids: ids,
         story_titles: ['Alpha story', 'Beta story', 'Gamma story', 'Delta story'],
-        story_states: ids.map((_, index) => (index < ship_after ? 'built' : 'unsent')),
         build_after,
         ship_after,
         floor_after: ship_after,
@@ -84,37 +83,41 @@ test.describe('Divider lines', () => {
         await expect(page.getByTestId('board-divider')).toHaveCount(2);
     });
 
-    test('the build target line is distinct from a labelled divider and from the build line', async ({ page }) => {
+    test('the build target line is drawn in the highlight colour, a labelled divider in grey, and the ship line dashed', async ({ page }) => {
         await openBoard(page, 'kanban');
-        await postSnapshot(page, 2, 0);
+        await postSnapshot(page, 2, 1);
         const target = page.locator('[data-board-divider="build-target"]');
         const other = page.locator('[data-board-divider="label"]');
         await expect(target).toHaveCount(2);
         await expect(other).toHaveCount(2);
-        await expect(page.getByTestId('board-line-build').first()).toBeVisible();
-        const style = (locator: ReturnType<Page['locator']>): Promise<{ style: string; color: string }> => locator.first().evaluate(el => {
-            const css = getComputedStyle(el);
-            return { style: css.borderTopStyle, color: css.borderTopColor };
+        await expect(page.getByTestId('board-line-ship').first()).toBeAttached();
+        const style = (locator: ReturnType<Page['locator']>): Promise<{ style: string; width: string; color: string }> => locator.first().evaluate(el => {
+            const css = getComputedStyle(el, '::before');
+            return { style: css.borderTopStyle, width: css.borderTopWidth, color: css.borderTopColor };
         });
-        const build = await style(page.getByTestId('board-line-build'));
+        const ship = await style(page.getByTestId('board-line-ship'));
         const target_style = await style(target);
         const other_style = await style(other);
-        expect(target_style.style).toBe('double');
+        expect(target_style.style).toBe('solid');
+        expect(target_style.width).toBe('2px');
         expect(other_style.style).toBe('solid');
-        expect(target_style.style).not.toBe(build.style);
-        expect(target_style.color).not.toBe(build.color);
+        expect(other_style.width).toBe('1px');
+        expect(ship.style).toBe('dashed');
+        expect(target_style.color).toBe(ship.color);
+        expect(target_style.color).not.toBe(other_style.color);
         await expect(target.first()).toContainText('build target');
         await expect(target.first()).toHaveAttribute('aria-label', /Build target line/);
+        await expect(other.first()).toHaveAttribute('aria-label', 'Divider: ship gate');
     });
 
-    test('a divider takes no room: no card moves when the build line is drawn beside it', async ({ page }) => {
+    test('a divider takes no room: no card moves when the ship line is drawn beside it', async ({ page }) => {
         await openBoard(page, 'kanban');
         const tops = (): Promise<number[]> => page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('[data-column-card-id]')).map(el => Math.round(el.getBoundingClientRect().top)));
         await expect(page.locator('[data-column-card-id]').first()).toBeVisible();
         const before = await tops();
         expect(before.length).toBeGreaterThan(0);
-        await postSnapshot(page, 2, 0);
-        await expect(page.getByTestId('board-line-build').first()).toBeVisible();
+        await postSnapshot(page, 2, 1);
+        await expect(page.getByTestId('board-line-ship').first()).toBeAttached();
         expect(await tops()).toEqual(before);
     });
 

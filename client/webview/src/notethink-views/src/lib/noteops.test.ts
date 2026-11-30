@@ -31,6 +31,7 @@ import {
     calculateTextChangesForCheckbox,
     standardNoteOrder,
     focusedChainIdsFor,
+    kanbanFileNoteOrder,
     kanbanNoteOrder,
     kanbanColumnValue,
     notesInKanbanColumn,
@@ -290,6 +291,30 @@ describe('standardNoteOrder', () => {
         const a = makeNote({ seq: 4, position: { start: { offset: 10, line: 1 }, end: { offset: 20, line: 2 } } });
         const b = makeNote({ seq: 4, position: { start: { offset: 5, line: 1 }, end: { offset: 15, line: 2 } } });
         expect(standardNoteOrder(a, b)).toBeGreaterThan(0);
+    });
+});
+
+describe('kanbanFileNoteOrder', () => {
+    const weight = (value: number, seq: number) => ({
+        nt_kanban_ordering_weight: { key: 'nt_kanban_ordering_weight', value: String(value), value_numeric: value, note_seq: seq, key_offset: 0, value_offset: 0, linktext_offset: 0 },
+    });
+
+    it('ignores ordering weights written in the file, so the order is the file\'s own', () => {
+        const first = makeNote({ seq: 1, linetags: weight(9, 1) });
+        const second = makeNote({ seq: 2, linetags: weight(1, 2) });
+        expect(kanbanNoteOrder(first, second)).toBeGreaterThan(0);
+        expect(kanbanFileNoteOrder(first, second)).toBeLessThan(0);
+        expect(notesInKanbanColumn([second, first], 'untagged', 'status', 'fileOrder').map(note => note.seq)).toEqual([1, 2]);
+        expect(notesInKanbanColumn([first, second], 'untagged', 'status', 'linetags').map(note => note.seq)).toEqual([2, 1]);
+    });
+
+    it('lets a drop\'s projected rank decide between two cards that both carry one', () => {
+        const rank = (value: number, seq: number) => ({
+            nt_kanban_projected_rank: { key: 'nt_kanban_projected_rank', value: String(value), value_numeric: value, note_seq: seq, key_offset: 0, value_offset: 0, linktext_offset: 0 },
+        });
+        const first = makeNote({ seq: 1, linetags: rank(2, 1) });
+        const second = makeNote({ seq: 2, linetags: rank(1, 2) });
+        expect(kanbanFileNoteOrder(first, second)).toBeGreaterThan(0);
     });
 });
 

@@ -17,6 +17,7 @@ interface ProjectionState {
 export interface UseProjectedNotesApi {
     notes_to_render: Array<NoteProps>;
     applyOptimisticMove: (move: KanbanMove) => void;
+    cancelOptimisticMove: () => void;
     is_projecting: boolean;
 }
 
@@ -50,6 +51,11 @@ export function useProjectedNotes(authoritative_notes: Array<NoteProps> | undefi
             timeout_ref.current = null;
         }, KANBAN_PROJECTION_MAX_MS);
     }, [authoritative_notes, cancelTimeout]);
+    // drops the projection at once, for a move the host refused, so the card is not held in a place the file never took
+    const cancelOptimisticMove = useCallback(() => {
+        cancelTimeout();
+        setProjection(null);
+    }, [cancelTimeout]);
     // reconcile: when the authoritative notes satisfy the projected move, drop the projection
     useEffect(() => {
         if (projection === null) { return; }
@@ -64,5 +70,5 @@ export function useProjectedNotes(authoritative_notes: Array<NoteProps> | undefi
         return () => { cancelTimeout(); };
     }, [cancelTimeout]);
     const notes_to_render = projection ? projection.projected_notes : (authoritative_notes ?? []);
-    return { notes_to_render, applyOptimisticMove, is_projecting: projection !== null };
+    return { notes_to_render, applyOptimisticMove, cancelOptimisticMove, is_projecting: projection !== null };
 }

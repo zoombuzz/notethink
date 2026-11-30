@@ -45,6 +45,7 @@ export interface NoteDisplayOptions {
         groupOrder?: 'custom' | 'newestFirst' | 'newestLast' | 'alphabetical' | 'cardCount';
         cardRatio?: number;
         animateTransitions?: boolean;
+        dragReorder?: 'fileOrder' | 'linetags';
         defaultCardType?: string;
         clockMode?: 'span' | 'active' | 'sinceStart';
         bodyDisplay?: 'top' | 'nextTask';
@@ -203,19 +204,25 @@ export interface NoteProps {
     selection?: TextSelection;
 }
 
+export type DividerStyle = 'single' | 'double' | 'dashed';
+
 /**
  * NoteDivider, a `--- label ---` line between the stories of a file (see dividerops.ts). It is not a note
  * of its own and is kept out of every body: each note of a file lists all the file's dividers, so a view
  * showing any subset of the cards can lay out the ones that separate them.
- * - label: the words between the dashes
+ * - label: the words between the markers, never the marker's own characters
+ * - style: how the opening marker draws it: `---` and `___` single, `===` double, `--- -` dashed
  * - build_target: whether it is the build target line (its label, or its `nt_divider=build-target` linetag)
+ * - batch: whether it is the batch line, the stories above it being the batch built now (its label, or its `nt_divider=batch` linetag); absent or false on any other
  * - depth: the heading depth of the stories it sits among, the only cards it separates
  * - position: where the line sits in its source file, so a view can tell which cards fall below it
  * - linetags / linetags_from: the linetags on the line and the offset they start at, as on a heading
  */
 export interface NoteDivider {
     label: string;
+    style: DividerStyle;
     build_target: boolean;
+    batch?: boolean;
     depth: number;
     position: { start: TextPosition; end: TextPosition };
     linetags?: { [key: string]: LineTag };

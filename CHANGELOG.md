@@ -4,6 +4,28 @@ All notable changes to the "notethink" extension will be documented in this file
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.4.63] - 2026-11-30
+
+### Changed
+
+- Dragging a card now moves the story's own text to the drop in its file, and writes no ordering weight: a card dropped into another group has that group's linetag written in the same edit. Cards are shown in file order, and `nt_kanban_ordering_weight` linetags already in a file are neither read nor removed. A new Drag reorder setting (`notethink.settings.view.specific.kanban.dragReorder`) chooses between `Updates file order`, the new default, and `Updates line tags only`. To restore the old behaviour, set Drag reorder to `Updates line tags only` (`dragReorder` set to `linetags`). A move is refused, with a notice and no change, when the file changed since the board was drawn.
+- A board whose file has no build target line now shows one at the top of each column, labelled build target, as a reminder that nothing is building for the project. Drag it to a gap and confirm to write it into the file; a board sorted away from file order draws it but cannot move it.
+- Where the build target line and the ready to push line fall in the same gap they are now drawn as one line, `build target & ready to push`. Dragging it moves the build target line alone.
+- A divider labelled `batch`, or tagged `nt_divider=batch`, is now drawn as the batch line: highlighted like the build target line, in its own stroke, and not draggable. A story's sent tag no longer places any line.
+- The build target line written in a board is now the line you drag: the older build line, and the idle form of it, are no longer drawn, so a column never shows two build lines or one only some columns draw. A coordinator builds every story above the build target line and nothing below it (the lowest line when a board has several), and a `sent` tag grants nothing. Dragging it, or using the arrow keys, Home and End, opens a confirmation asking to move the line to include the story above the drop in the next build, and confirming moves the line's own text to just below the story above the drop, with two blank lines either side, adding or removing no tag. It cannot go above the ship line or a story in flight, and a board that changed since the drag began is refused. Reload the window after updating, since the extension host changed.
+- Confirming a move of the build target line now shows a spinner beside the line until it is drawn in its new place, then a message saying it has been moved to include that story in the next build (or is at the top of the board, so nothing is). The confirmation no longer counts stories or lists the ones left out. A move that is refused, or not drawn within about six seconds, stops the spinner and says the line could not be moved.
+- The Target body ratio now offers 1 : 0.6 and 1 : 0.8 for shorter card bodies, listed first, and starts at 1 : 1 where it started at 1 : 1.4. A ratio you have already chosen keeps its value.
+- A list item that has a nested list now shows a chevron in place of its bullet and keeps the nested list folded until you open it, in every view. An item with no nested list keeps its bullet, and whether an item is open is remembered per view, never written to the file.
+- A story's sections (every heading below the story's own, such as Questions, Tasks, Review, Release and Background) are now folded under a chevron, contracted until you open them, in every view; a story that has sections draws its bullets plain, and a build target line below such a story is drawn once, between the cards, never inside one.
+- The virtual caret is now dropped when its line is hidden or its story loses the highlight: after a section or bullet holding it is contracted (which now closes it), after clicking off a story onto empty board space, and when the story leaves the view. It stays off until the editor's caret next moves, and your editor's own caret is never touched. Clicking empty board space now also un-highlights the story in boards opened with the automatic view type.
+- A story's progress pie and its task count now include the boxes inside its sections, which they skipped, so a story whose tasks all sit under Tasks shows its real progress while those sections are folded.
+- An opened chevron, on a section or a list item, now sits on the same edge as the text above it, where it was drawn about two pixels to the left of it.
+
+### Fixed
+
+- Moving a story whose file has a heading underlined with `===` or `---` after it no longer takes that heading, and the text under it, along with the story: such a heading now ends the story, as a `#` or `##` heading does.
+- The message that says the build target line has been moved is no longer lost when the board redraws its lines just as the move lands.
+
 ## [0.4.62] - 2026-11-30
 
 ### Changed

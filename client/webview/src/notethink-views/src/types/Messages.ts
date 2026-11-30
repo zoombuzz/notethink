@@ -74,6 +74,38 @@ export interface EditTextMessage {
     doc_hashes?: Record<string, string>;
 }
 
+/**
+ * A story as the host finds it again in the file: its id as a board names it, and where its heading line
+ * began in the file text the view drew from.
+ */
+export interface StoryMoveRef {
+    id: string;
+    offset: number;
+}
+
+/**
+ * Webview -> extension request to move a story's own text within its file, sent for a card dropped under
+ * the file order drag setting. The host works the move out from the file's text as it is then, and
+ * refuses it when the story or a neighbour is no longer where the view saw it.
+ * - docPath: the file holding the story (stamped with the view's own file when absent, as for `editText`)
+ * - story: the card dragged
+ * - above / below: the nearest cards of the same file above and below the drop in the group; either may be absent
+ * - group_changed: the card was dropped into another group, so the neighbours alone decide where its text goes
+ * - field_changes: the edits that write the group's linetag, as offsets into the file text the view drew from; empty when the group is unchanged
+ * - doc_hashes: as for `editText`, the hash of the text the offsets were computed against
+ */
+export interface StoryMoveMessage {
+    type: 'storyMove';
+    docId?: string;
+    docPath?: string;
+    story: StoryMoveRef;
+    above?: StoryMoveRef;
+    below?: StoryMoveRef;
+    group_changed: boolean;
+    field_changes: EditTextChange[];
+    doc_hashes?: Record<string, string>;
+}
+
 export interface OpenExternalMessage {
     type: 'openExternal';
     url: string;
@@ -232,6 +264,7 @@ export type WebviewToExtensionMessage =
     | RevealRangeMessage
     | SelectRangeMessage
     | EditTextMessage
+    | StoryMoveMessage
     | OpenExternalMessage
     | OpenRelativeMessage
     | UpdateSettingMessage
@@ -379,6 +412,7 @@ export const CASCADE_SETTING_KEYS = [
     'groupOrder',
     'cardRatio',
     'animateTransitions',
+    'dragReorder',
     'defaultCardType',
     'clockMode',
     'bodyDisplay',
@@ -445,6 +479,7 @@ export interface ResolvedSettingsCascade {
     groupOrder: 'custom' | 'newestFirst' | 'newestLast' | 'alphabetical' | 'cardCount';
     cardRatio: number;
     animateTransitions: boolean;
+    dragReorder: 'fileOrder' | 'linetags';
     defaultCardType: string;
     clockMode: 'span' | 'active' | 'sinceStart';
     bodyDisplay: 'top' | 'nextTask';

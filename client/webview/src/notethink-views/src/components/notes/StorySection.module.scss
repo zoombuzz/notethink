@@ -1,0 +1,71 @@
+// the chevron path's leftmost drawn pixel sits this far inside its 16px box (path x 6 less half the 1.5 stroke); a closed chevron is nudged 0.6px right of the text edge and an open one 0.65px left of it
+$chevron-ink-inset: 5.25px;
+$chevron-ink-nudge: 0.6px;
+// from the text edge to the title's first glyph: the widest drawn chevron (9.5px, pointing down) plus about one word space
+$title-offset: 13px;
+
+// a story section is a compact row of chevron and title with its content folded under it, no note chrome
+.section {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  margin: 0.1em 0;
+  cursor: pointer;
+}
+
+.title {
+  min-width: 0;
+
+  // the heading's own h4 drops its block margins and takes the body's size, weight and line height, so the row reads as one line of normal text
+  h1, h2, h3, h4, h5, h6 {
+    margin: 0;
+    padding: 0;
+    font: inherit;
+  }
+}
+
+.toggle {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 1.3em;
+  // pulls the drawn glyph, not the box, onto the text edge; the right margin sets the title's offset
+  margin: 0 ($title-offset - 16px + $chevron-ink-inset - $chevron-ink-nudge) 0 ($chevron-ink-nudge - $chevron-ink-inset);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+
+  // keeps a usable click target around the glyph without moving it
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -3px -4px;
+  }
+
+  &:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder, currentColor);
+  }
+
+  // the chevron turned down is drawn 2px further left than the one pointing right, so it is moved back onto the text edge, as paint only
+  &[aria-expanded="true"] svg {
+    translate: 2px 0;
+  }
+}
+
+.content {
+  margin-left: $title-offset;
+
+  &[hidden] {
+    display: none;
+  }
+}

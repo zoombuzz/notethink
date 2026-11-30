@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { injectMultipleDocsFromFixtures, selectFolderMode } from '../helpers/inject-multi-docs';
 import { sendCommand } from '../helpers/send-command';
 import { getCapturedMessages, clearCapturedMessages } from '../helpers/capture-messages';
+import { dragChangesOf, findStoryMove } from '../helpers/drag-reorder';
 
 /*
  * Proves text-only folder docs work in a real browser: PanelSession ships a folder-mode doc with
@@ -74,7 +75,7 @@ test.describe('Folder wire-payload diet: text-only docs still work end to end', 
         }, { timeout: 5000 }).toBe(`${WORKSPACE_ROOT}/orbit/docstech/todo.md`);
     });
 
-    test('a text-only folder doc still supports kanban drag write-back, targeting only the source file', async ({ page }) => {
+    test('a text-only folder doc still supports kanban drag write-back, a story move targeting only the source file', async ({ page }) => {
         await injectMultipleDocsFromFixtures(page, [
             { fixture: 'kanban-folder-a.md', doc_path: PATH_A, relative_path: 'alpha/docstech/board.md' },
             { fixture: 'kanban-folder-b.md', doc_path: PATH_B, relative_path: 'beta/docstech/board.md' },
@@ -94,21 +95,12 @@ test.describe('Folder wire-payload diet: text-only docs still work end to end', 
         await keyboardDrag(page, alpha_handle, 'right', 1);
 
         const messages = await getCapturedMessages(page);
-        const edit_msg = messages.find((m: { type?: string }) => m.type === 'editText') as
-            | { changes_by_doc?: Record<string, Array<{ from: number; to?: number; insert: string }>>; docPath?: string; changes?: Array<{ from: number; to?: number; insert: string }> }
-            | undefined;
-        expect(edit_msg).toBeDefined();
-
-        const changes_by_doc = edit_msg!.changes_by_doc;
-        let observed_changes: Array<{ from: number; to?: number; insert: string }>;
-        if (changes_by_doc) {
-            expect(Object.keys(changes_by_doc)).toContain(PATH_A);
-            expect(Object.keys(changes_by_doc)).not.toContain(PATH_B);
-            observed_changes = changes_by_doc[PATH_A] || [];
-        } else {
-            expect(edit_msg!.docPath).toBe(PATH_A);
-            observed_changes = edit_msg!.changes || [];
-        }
+        const move_msg = findStoryMove(messages);
+        expect(move_msg).toBeDefined();
+        // the move names only the source file, and the hash it carries is that file's alone
+        expect(move_msg!.docPath).toBe(PATH_A);
+        expect(Object.keys(move_msg!.doc_hashes ?? {})).toEqual([PATH_A]);
+        const observed_changes = dragChangesOf(move_msg!);
         expect(observed_changes.some((c) => c.insert === 'done')).toBe(true);
     });
 });

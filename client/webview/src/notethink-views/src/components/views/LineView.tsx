@@ -1,6 +1,6 @@
 import Debug from 'debug';
 import React, { type ReactElement, Profiler, useMemo } from "react";
-import { deriveNaturalColumnOrder, groupDisplayForAxis, withinNoteHeadlineOrBodyUpTo } from "../../lib/noteops";
+import { deriveNaturalColumnOrder, groupDisplayForAxis, resolveDragReorder, withinNoteHeadlineOrBodyUpTo } from "../../lib/noteops";
 import { axisField, isAxisWritable, type Axis } from "../../lib/axisops";
 import { axisForGroupByKey, resolveGroupByAxisKey } from "../../lib/groupbyops";
 import { orderGroupValues, resolveGroupOrderMode } from "../../lib/grouporderops";
@@ -13,6 +13,7 @@ import GenericNote from "../notes/GenericNote";
 import { cardRegistryWithViewSettings, noteOrderTimestampFn, resolveCardType } from "../notes/cardregistryops";
 import { filterHiddenColumns, useKanbanColumns } from "./kanban/useKanbanColumns";
 import { useProjectedNotes } from "./kanban/useProjectedNotes";
+import { useStoryMoveResult } from "./kanban/useStoryMoveResult";
 import { useLineViewDrag } from "./useLineViewDrag";
 import KanbanBoard from "./kanban/KanbanBoard";
 import view_specific_styles from "../ViewRenderer.module.scss";
@@ -88,7 +89,9 @@ export default function LineView(props: LineViewProps): ReactElement {
         ...props.display_options,
     };
     // holds the dropped layout client-side until the document round-trip lands
-    const { notes_to_render, applyOptimisticMove, is_projecting } = useProjectedNotes(props.notes_within_parent_context);
+    const { notes_to_render, applyOptimisticMove, cancelOptimisticMove, is_projecting } = useProjectedNotes(props.notes_within_parent_context);
+    const drag_reorder = resolveDragReorder(display_options.settings?.dragReorder);
+    const story_move_notice = useStoryMoveResult(cancelOptimisticMove);
     // only this axis's own stored entries apply; an entry saved on another axis is never read here
     const group_display = useMemo(
         () => groupDisplayForAxis(display_options.settings?.groupDisplay, group_field),
@@ -113,7 +116,7 @@ export default function LineView(props: LineViewProps): ReactElement {
         () => new Set(group_display.filter(entry => entry.shown === false).map(entry => entry.value)),
         [group_display],
     );
-    const all_columns = useKanbanColumns(notes_to_render, order, axis);
+    const all_columns = useKanbanColumns(notes_to_render, order, axis, drag_reorder);
     // hidden groups drop out before the populated-group rule runs, so a hidden group never falls back into view
     const columns = useMemo(() => filterHiddenColumns(all_columns, hidden_values), [all_columns, hidden_values]);
     // only groups with stories render; falls back to every (non-hidden) group when none do
@@ -129,6 +132,7 @@ export default function LineView(props: LineViewProps): ReactElement {
         group_field,
         drag_disabled,
         animate_enabled: display_options.settings?.animateTransitions ?? true,
+        drag_reorder,
         view: props,
     });
     // scroll focused note (and body item) into view when caret moves
@@ -149,6 +153,7 @@ export default function LineView(props: LineViewProps): ReactElement {
              onClick={containerClickHandler}
              data-level={display_options.level} data-parent-content-seq={display_options.parent_context_seq}>
             {props.nested?.document_strip}
+            {story_move_notice && <div className={view_specific_styles.storyMoveNotice} role="status" data-testid="story-move-notice">{story_move_notice}</div>}
             {props.nested?.parent_context && renderTopLevelNoteWithoutChildren(props.nested?.parent_context, props, display_options)}
             <KanbanBoard
                 visible_columns={visible_columns}

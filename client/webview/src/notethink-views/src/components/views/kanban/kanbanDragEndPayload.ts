@@ -1,8 +1,9 @@
 import Debug from 'debug';
 import { calculateTextChangesForNewLinetagValue, calculateTextChangesForOrdering } from '../../../lib/linetagops';
 import { ABSENT_VALUE_BUCKET } from '../../../lib/axisops';
+import { noteSourceOffset, storyStableIdSlug, type DragReorder } from '../../../lib/noteops';
 import type { NoteProps } from '../../../types/NoteProps';
-import type { EditTextChange, EditTextMessage } from '../../../types/Messages';
+import type { EditTextChange, EditTextMessage, StoryMoveMessage, StoryMoveRef } from '../../../types/Messages';
 
 const debug = Debug("nodejs:notethink-views:kanbanDragEndPayload");
 
@@ -16,6 +17,8 @@ const debug = Debug("nodejs:notethink-views:kanbanDragEndPayload");
  * - group_field: the axis field the drop writes; defaults to 'status' so kanban is unchanged. This is
  *   the inverse projection - the drop lands in a group and writes `group_field := group value` (or deletes
  *   the linetag for the absent-value group)
+ * - drag_reorder: what the drop writes. `fileOrder` moves the story's own text in its file (see
+ *   `StoryMoveMessage`), `linetags` (the default here) writes ordering linetags and leaves the file's order alone
  */
 export interface KanbanDragEndPayloadInput {
     dragged_note: NoteProps;
@@ -23,10 +26,71 @@ export interface KanbanDragEndPayloadInput {
     destination_column_children: Array<NoteProps>;
     destination_column_position: number;
     group_field?: string;
+    drag_reorder?: DragReorder;
+}
+
+/** the cards of the dragged card's own file nearest the drop, above and below it in the group, never the dragged card itself */
+export interface FileOrderNeighbours {
+    above?: NoteProps;
+    below?: NoteProps;
+}
+
+/**
+ * The nearest card of the dragged card's own file above the drop and the nearest below it, from the
+ * group's cards in the order shown (the dragged card, if present, is left out). A card of another file
+ * is never a neighbour, since a file's text can only be ordered against its own cards.
+ */
+export function fileOrderNeighbours(input: KanbanDragEndPayloadInput): FileOrderNeighbours {
+    const { dragged_note, destination_column_children } = input;
+    const others = destination_column_children.filter(note => note.seq !== dragged_note.seq);
+    const index = Math.max(0, Math.min(input.destination_column_position, others.length));
+    const same_file = (note: NoteProps): boolean => note.origin?.doc_path === dragged_note.origin?.doc_path;
+    const above = others.slice(0, index).reverse().find(same_file);
+    const below = others.slice(index).find(same_file);
+    return { above, below };
+}
+
+// a card as the host finds its story again: its id and where its heading began in its own file
+function storyRefOf(note: NoteProps): StoryMoveRef {
+    return { id: storyStableIdSlug(note), offset: noteSourceOffset(note) };
+}
+
+/**
+ * Builds the post-message payload for a drop under file order: the story's own text moves in its file,
+ * and the group's linetag is written when the card changed group, as one request. No ordering weight is
+ * written. Returns null when nothing changes: the card kept its group and already sits between the
+ * same-file cards it was dropped between, which is all a file's order can say about a drop among other
+ * files' cards.
+ */
+function buildStoryMovePayload(input: KanbanDragEndPayloadInput): StoryMoveMessage | null {
+    const { dragged_note, destination_column_value } = input;
+    const group_field = input.group_field ?? 'status';
+    // a drop within the card's own group writes no linetag at all, whatever the linetag calculator would rewrite in place
+    const group_changed = (dragged_note.linetags?.[group_field]?.value ?? ABSENT_VALUE_BUCKET) !== destination_column_value;
+    const field_changes: Array<EditTextChange> = group_changed
+        ? calculateTextChangesForNewLinetagValue(dragged_note, group_field, destination_column_value, ABSENT_VALUE_BUCKET)
+        : [];
+    const { above, below } = fileOrderNeighbours(input);
+    const offset = noteSourceOffset(dragged_note);
+    const in_place = (above === undefined || noteSourceOffset(above) < offset) && (below === undefined || offset < noteSourceOffset(below));
+    if (!group_changed && in_place) { return null; }
+    debug('story move payload: group_changed=%s above=%s below=%s', group_changed, above?.seq, below?.seq);
+    return {
+        type: 'storyMove',
+        docPath: dragged_note.origin?.doc_path,
+        story: storyRefOf(dragged_note),
+        ...(above ? { above: storyRefOf(above) } : {}),
+        ...(below ? { below: storyRefOf(below) } : {}),
+        group_changed,
+        field_changes,
+    };
 }
 
 /**
  * Builds the post-message payload for a kanban drag-drop.
+ *
+ * Under file order (`drag_reorder: 'fileOrder'`) the payload is a `StoryMoveMessage`; otherwise it is the
+ * `editText` message described below.
  *
  * Assemble the edits for a drop and route them per origin file. The group-field change
  * always targets the dragged note's origin file; the ordering cascade returns per-doc
@@ -39,7 +103,8 @@ export interface KanbanDragEndPayloadInput {
  * Pure: no React, no side effects, no postMessage. Returns `null` when there is
  * nothing to post (e.g. drop produced no edits at all).
  */
-export function buildKanbanDragEndPayload(input: KanbanDragEndPayloadInput): EditTextMessage | null {
+export function buildKanbanDragEndPayload(input: KanbanDragEndPayloadInput): EditTextMessage | StoryMoveMessage | null {
+    if (input.drag_reorder === 'fileOrder') { return buildStoryMovePayload(input); }
     const { dragged_note, destination_column_value, destination_column_children, destination_column_position } = input;
     const group_field = input.group_field ?? 'status';
     const dragged_doc_path = dragged_note.origin?.doc_path;

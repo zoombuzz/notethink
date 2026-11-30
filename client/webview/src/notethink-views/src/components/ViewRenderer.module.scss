@@ -1277,16 +1277,33 @@ body.disableAddressBarHidingOnScroll {
     transform: rotate(-90deg);
   }
 
+  /*
+   * The fade behind a clipped card's Show more bar. A browser snaps a border to whole device pixels, so a
+   * fade flush with the card's inner edge overlaps the border by a fraction of a pixel at a fractional zoom
+   * and darkens it, and its own anti-aliased corner doubles up with the border's. It therefore stands
+   * $fade_inset clear of the border on the sides and bottom, with the corner radius the card's inner radius
+   * less that inset, and the body is clipped to the same rounded shape (.abridgeBody) so no unfaded sliver of
+   * text shows in the gap. It ends in the card's own fill, so the faded area meets the card without a step.
+   */
+  $fade_inset: 2px;
+  $fade_radius: calc(8px - var(--nt-card-border-width, 1px) - #{$fade_inset});
+  $fade_fill: var(--nt-card-fade-background, var(--nt-card-background, var(--vscode-editor-background)));
+
+  .abridgeBody {
+    clip-path: inset(0 #{$fade_inset} #{$fade_inset} #{$fade_inset} round 0 0 #{$fade_radius} #{$fade_radius});
+  }
+
   .abridgeFade {
     position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
+    bottom: $fade_inset;
+    left: $fade_inset;
+    right: $fade_inset;
     height: 6em;
+    border-radius: 0 0 $fade_radius $fade_radius;
     background: linear-gradient(
       transparent 0%,
-      color-mix(in srgb, var(--vscode-editor-background), transparent 50%) 40%,
-      var(--vscode-editor-background) 75%
+      color-mix(in srgb, #{$fade_fill}, transparent 50%) 40%,
+      #{$fade_fill} 75%
     );
     display: flex;
     align-items: flex-end;
@@ -1302,12 +1319,12 @@ body.disableAddressBarHidingOnScroll {
   .abridgeFadeTop {
     position: absolute;
     top: 0;
-    left: 0;
-    right: 0;
+    left: $fade_inset;
+    right: $fade_inset;
     height: 4em;
     background: linear-gradient(
-      var(--vscode-editor-background) 0%,
-      color-mix(in srgb, var(--vscode-editor-background), transparent 50%) 60%,
+      #{$fade_fill} 0%,
+      color-mix(in srgb, #{$fade_fill}, transparent 50%) 60%,
       transparent 100%
     );
     display: flex;
@@ -1843,6 +1860,17 @@ body.disableAddressBarHidingOnScroll {
           > .lineno {
             margin-left: -2.2em;
           }
+        }
+
+        // the linetag rows take the headline's own inset, so a label starts where the title text does
+        > .linetags {
+          padding: 0 16px;
+        }
+
+        // a markdown card's body sits inside an unclassed wrapper, so `> .body` above never reaches it; this gives it the headline's inset on both sides, which puts every paragraph, list marker, chevron and checkbox on the title's left edge
+        > div > .body {
+          padding-left: 16px;
+          padding-right: 16px;
         }
 
         > .body {
@@ -2429,4 +2457,19 @@ body.disableAddressBarHidingOnScroll {
   cursor: pointer;
   font-size: inherit;
   padding: 2px 0.3em;
+}
+
+// why a dropped story was not moved, over the board so it takes no room and moves no card
+.storyMoveNotice {
+  position: fixed;
+  top: 8px;
+  right: 12px;
+  z-index: 5;
+  max-width: 28em;
+  padding: 4px 8px;
+  font-size: 0.85em;
+  color: var(--vscode-editorWarning-foreground, var(--vscode-foreground));
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-focusBorder));
+  border-radius: 3px;
 }

@@ -1,6 +1,6 @@
 import Debug from 'debug';
 import { useMemo } from 'react';
-import { deriveNaturalColumnOrder, notesInKanbanColumn } from '../../../lib/noteops';
+import { deriveNaturalColumnOrder, notesInKanbanColumn, type DragReorder } from '../../../lib/noteops';
 import type { Axis } from '../../../lib/axisops';
 import type { NoteProps, NoteDisplayOptions } from '../../../types/NoteProps';
 
@@ -23,7 +23,7 @@ export interface KanbanColumnDescriptor {
 
 /**
  * Derives the ordered kanban columns for the view, each populated with its matching notes (sorted by
- * `kanbanNoteOrder`; a note with no value for `axis` lands in the 'untagged' pseudo-group). With
+ * `kanbanNoteOrder` (or, under file order, `kanbanFileNoteOrder`); a note with no value for `axis` lands in the 'untagged' pseudo-group). With
  * `custom_order` set, columns start in that order, then newly-seen values append alphabetically with
  * 'untagged' ensured last; otherwise columns are alphabetical with 'untagged' last. `axis` defaults to
  * status so kanban is unchanged, and a grouped view passes its own group-by axis.
@@ -32,15 +32,16 @@ export function useKanbanColumns(
     notes: Array<NoteProps> | undefined,
     custom_order: Array<string> | undefined,
     axis: Axis = 'status',
+    drag_reorder: DragReorder = 'linetags',
 ): Array<KanbanColumnDescriptor> {
     return useMemo<Array<KanbanColumnDescriptor>>(() => {
         const columns = deriveColumnOrder(notes, custom_order, axis);
         for (const column of columns) {
-            column.child_notes = notesInKanbanColumn(notes || [], column.value, axis);
+            column.child_notes = notesInKanbanColumn(notes || [], column.value, axis, drag_reorder);
         }
         debug('built %d groups, total notes=%d', columns.length, (notes || []).length);
         return columns;
-    }, [notes, custom_order, axis]);
+    }, [notes, custom_order, axis, drag_reorder]);
 }
 
 /**

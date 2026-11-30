@@ -1,9 +1,10 @@
 import { convertMdastToNoteHierarchy } from './convertMdastToNoteHierarchy';
-import { boardLineSlotsForNotes } from './boardlineops';
+import { boardLineSlotsForNotes, buildLineDragForNotes, storyKeysForNotes } from './boardlineops';
 import { DIVIDER_LINE, dividersForNotes, hasDividersAmong, isBuildTargetDivider, isDividerLine, parseDividerLine } from './dividerops';
 import { calculateTextChangesForOrdering } from './linetagops';
 import { flattenAllNotes, kanbanNoteOrder } from './noteops';
 import { parse } from './parseops';
+import type { ActivityBoardLines } from '../types/AgentActivity';
 import type { NoteProps } from '../types/NoteProps';
 
 const BOARD = [
@@ -131,6 +132,25 @@ describe('a divider in a parsed board', () => {
         expect(only.body_raw).not.toContain('---');
         expect(only.file_dividers?.[0].build_target).toBe(true);
     });
+    it('ends a story whose last section sits above it, at the depth of the stories', () => {
+        const text = ['# Todo', '', '### One', '', 'about', '', '#### Tasks', '', '+ [ ] a task', '', '--- build target ---', '', '### Two', '', '#### Tasks', '', '+ [ ] b task', ''].join('\n');
+        const notes = notesOf(text);
+        const one = storyNamed(notes, 'One');
+        expect(one.body_raw).not.toContain('build target');
+        expect(one.position.end_body?.offset).toBe(text.indexOf('--- build target'));
+        expect(one.file_dividers?.[0].depth).toBe(3);
+        const sections = flattenAllNotes(convertMdastToNoteHierarchy(parse(text), text)).filter(note => note.headline_raw.startsWith('#### Tasks'));
+        expect(sections[0].position.end_body?.offset).toBe(text.indexOf('--- build target'));
+        const board = flattenAllNotes(convertMdastToNoteHierarchy(parse(text), text)).find(note => note.headline_raw.startsWith('# Todo'))!;
+        expect(hasDividersAmong(board.children_body)).toBe(true);
+        expect(one.children_body.some(item => 'seq' in item && hasDividersAmong(one.children_body))).toBe(false);
+    });
+    it('ends a story whose last section sits above a trailing divider', () => {
+        const text = ['# Todo', '', '### Only', '', '#### Tasks', '', '+ [ ] a task', '', '--- build target ---', ''].join('\n');
+        const only = storyNamed(notesOf(text), 'Only');
+        expect(only.body_raw).not.toContain('---');
+        expect(only.file_dividers?.[0].depth).toBe(3);
+    });
     it('leaves a thematic break in the body', () => {
         const text = ['### Story', '', 'above', '', '***', '', 'below', ''].join('\n');
         const story = storyNamed(notesOf(text), 'Story');
@@ -153,10 +173,28 @@ describe('dividersForNotes', () => {
         const notes = notesOf(BOARD).filter(note => note.type === 'heading' && note.depth === 3);
         expect(dividersForNotes([...notes].reverse()).every(gap => gap.length === 0)).toBe(true);
     });
-    it('draws nothing between cards of different files', () => {
+    it('draws it after the last card of its own file above it, before a card of another file', () => {
         const [first, second] = notesOf(BOARD).filter(note => note.type === 'heading' && note.depth === 3);
-        const other = { ...second, origin: { doc_id: 'other', doc_path: 'other.md' } };
-        expect(dividersForNotes([first, other]).every(gap => gap.length === 0)).toBe(true);
+        const other = { ...second, file_dividers: undefined, origin: { doc_id: 'other', doc_path: 'other.md' } };
+        expect(dividersForNotes([first, other]).map(gap => gap.map(d => d.label))).toEqual([[], ['build target'], []]);
+        expect(dividersForNotes([other]).every(gap => gap.length === 0)).toBe(true);
+    });
+});
+
+describe('dividersForNotes ahead of the first story', () => {
+    const stories = (text: string): NoteProps[] => notesOf(text).filter(note => note.type === 'heading' && note.depth === 3);
+    const labels = (text: string): string[][] => dividersForNotes(stories(text)).map(gap => gap.map(d => d.label));
+    it('lays a divider between the title and the first story before that story', () => {
+        const text = ['# Todo', '', '--- build target --- [](?nt_divider=build-target)', '', '### A story', '', '#### Tasks', '', '+ [ ] a task', ''].join('\n');
+        expect(labels(text)).toEqual([['build target'], []]);
+    });
+    it('lays two consecutive dividers before the first story', () => {
+        const text = ['# Todo', '', '--- one ---', '', '--- two ---', '', '### A story', '', '#### Tasks', '', '+ [ ] a task', ''].join('\n');
+        expect(labels(text)).toEqual([['one', 'two'], []]);
+    });
+    it('lays a divider before the first story under an epic', () => {
+        const text = ['# Todo', '', '## Epic', '', '--- build target ---', '', '### A story', '', '#### Tasks', '', '+ [ ] a task', ''].join('\n');
+        expect(labels(text)).toEqual([['build target'], []]);
     });
 });
 
@@ -185,10 +223,12 @@ describe('a divider in a grouped board', () => {
         const [a, b, c] = storiesOf(GROUPED);
         expect(drawn([c, a, b]).every(slot => slot.length === 0)).toBe(true);
     });
-    it('is kept to the cards of its own file in a folder board', () => {
+    it('is kept to the cards of its own file in a folder board, and steps over a card of another file', () => {
         const [a, , c] = storiesOf(GROUPED);
-        const other = { ...c, origin: { doc_id: 'other', doc_path: 'other.md' } };
-        expect(drawn([a, other]).every(slot => slot.length === 0)).toBe(true);
+        const other = { ...c, file_dividers: undefined, origin: { doc_id: 'other', doc_path: 'other.md' } };
+        expect(drawn([other]).every(slot => slot.length === 0)).toBe(true);
+        expect(drawn([a, other])).toEqual([[], ['line'], []]);
+        expect(drawn([other, c])).toEqual([[], ['line'], []]);
     });
 });
 
@@ -277,5 +317,63 @@ describe('a divider as a fixed point of a kanban drag', () => {
         // dropped between B and C, where the rule is: from below the line it is shown below the rule, from above it, above
         expect(dragInto(last, ['A', 'B', 'E', 'C'], 'E')).toMatchObject({ shown: ['A', 'B', 'E', 'C'], rules: [['B', 'E']] });
         expect(dragInto(first, ['A', 'B', 'E', 'C'], 'E')).toMatchObject({ shown: ['A', 'B', 'E', 'C'], rules: [['E', 'C']] });
+    });
+});
+
+describe('the batch line', () => {
+    const at = { offset: 0, line: 1 };
+    it.each([
+        ['--- batch ---', 'single'],
+        ['___ Batch ___', 'single'],
+        ['=== BATCH ===', 'double'],
+        ['--- - batch - ---', 'dashed'],
+    ])('reads %j by its label', (line, style) => {
+        const divider = parseDividerLine(line, at, at, 1, 3);
+        expect(divider).toMatchObject({ label: expect.stringMatching(/batch|Batch|BATCH/), style, batch: true, build_target: false });
+    });
+
+    it('reads a divider tagged nt_divider=batch, whatever it says', () => {
+        const divider = parseDividerLine('--- building now --- [](?nt_divider=batch)', at, at, 1, 3);
+        expect(divider).toMatchObject({ batch: true, build_target: false });
+    });
+
+    it('is not a build target line, and a build target line is not a batch', () => {
+        expect(parseDividerLine('--- build target ---', at, at, 1, 3)).toMatchObject({ batch: false, build_target: true });
+        expect(parseDividerLine('--- batch --- [](?nt_divider=build-target)', at, at, 1, 3)).toMatchObject({ batch: false, build_target: true });
+        expect(parseDividerLine('--- other ---', at, at, 1, 3)).toMatchObject({ batch: false });
+    });
+});
+
+describe('a written build target line with another file\'s card between its stories', () => {
+    const BOARD_FILE = 'demo/docstech/users/dev/todo.md';
+    const TEXT = ['# Todo', '', '### A', '', '### B', '', '--- build target --- [](?nt_divider=build-target)', '', '### C', ''].join('\n');
+    const shown = (own_first: boolean): NoteProps[] => {
+        const [a, b, c] = storiesOf(TEXT).map(note => ({ ...note, origin: { doc_id: 'own', doc_path: BOARD_FILE, relative_path: BOARD_FILE } }));
+        const foreign = { ...a, file_dividers: undefined, headline_raw: '### Z', origin: { doc_id: 'foreign', doc_path: 'demo/workflows/x/todo.md', relative_path: 'demo/workflows/x/todo.md' } };
+        return own_first ? [a, b, foreign, c] : [foreign, a, b, c];
+    };
+    const board = (ship_after: number): ActivityBoardLines => {
+        const ids = storyKeysForNotes(shown(true)).filter(key => key?.doc_path === BOARD_FILE).map(key => key!.id);
+        return { doc_path: BOARD_FILE, story_ids: ids, story_titles: ids, build_after: 2, ship_after, floor_after: ship_after };
+    };
+
+    it('is drawn, draggable and joined with the ship line in one gap, after the last card above it', () => {
+        const notes = shown(true);
+        const slots = boardLineSlotsForNotes(notes, [board(2)]);
+        const where = slots.findIndex(slot => slot.some(mark => typeof mark !== 'string'));
+        expect(where).toBe(2);
+        expect(slots[where].map(mark => (typeof mark === 'string' ? mark : mark.label))).toEqual(['ship', 'build target']);
+        const drag = buildLineDragForNotes(notes, [board(2)]);
+        expect(drag).toMatchObject({ insert: false, line_after: 2, line_slot: where });
+        expect(drag?.current?.slot).toBe(where);
+    });
+
+    it('is drawn before the first of its own cards below it, in the drag\'s slot, when none of its cards sit above', () => {
+        const [foreign, , , c] = shown(false);
+        const own_below = [foreign, c];
+        const slots = boardLineSlotsForNotes(own_below, [{ ...board(0), build_after: 0 }]);
+        const drag = buildLineDragForNotes(own_below, [{ ...board(0), build_after: 0 }]);
+        expect(slots.findIndex(slot => slot.some(mark => typeof mark !== 'string'))).toBe(1);
+        expect(drag?.line_slot).toBe(1);
     });
 });

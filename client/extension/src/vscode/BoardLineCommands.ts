@@ -20,7 +20,7 @@ export interface BoardLineLookup {
 }
 
 /**
- * Moves a board's build line on the user's own drag, by editing the `sent` linetags of its stories (see
+ * Moves a board's build target line on the user's own drag, by moving the line's own text (see
  * `planBoardMove`). A webview message names a board by its workspace-relative path, never an absolute
  * one: the path must be a board the analyser lists, so a request cannot reach a file it did not point at.
  * The plan is worked out from the document's text as it is now, through the panel's own edit path, and
@@ -49,13 +49,15 @@ export class BoardLineCommands {
     private async move(e: Record<string, unknown>): Promise<void> {
         const doc_path = typeof e.doc_path === 'string' ? e.doc_path : '';
         const after = typeof e.after === 'number' ? e.after : Number.NaN;
+        const after_id = typeof e.after_id === 'string' ? e.after_id : undefined;
+        const insert = e.insert === true;
         try {
             const board = await this.lookup.boardContextFor(doc_path);
             if (!board || !isWithinWorkspace(board.abs_path, { requireExtension: '.md' })) { this.answer(doc_path, 'unknown_board'); return; }
             const document = await vscode.workspace.openTextDocument(this.resolveUri(board.abs_path));
             const was_dirty = document.isDirty;
             const before_text = document.getText();
-            const plan = planBoardMove(before_text, board.facts, after, new Date());
+            const plan = planBoardMove(before_text, board.facts, after, after_id, insert);
             if ('code' in plan) { this.answer(doc_path, plan.code); return; }
             if (plan.changes.length === 0) { this.answer(doc_path, 'moved'); return; }
             await this.applyEdit(board.abs_path, plan.changes);
@@ -64,7 +66,7 @@ export class BoardLineCommands {
             this.lookup.refresh();
             this.answer(doc_path, was_dirty ? 'moved_unsaved' : 'moved');
         } catch (err) {
-            writeToErrorLog('moveBoardLine', `failed to move the build line of ${doc_path}`, err);
+            writeToErrorLog('moveBoardLine', `failed to set the build target line of ${doc_path}`, err);
             this.answer(doc_path, 'write_failed');
         }
     }

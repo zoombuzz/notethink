@@ -165,7 +165,7 @@ export function resolveFileIntegrationDeclaration(doc: Doc | undefined, workspac
 }
 
 /**
- * An outgoing `editText` message with `doc_hashes` filled in for each doc it edits whose hash is known,
+ * An outgoing `editText` or `storyMove` message with `doc_hashes` filled in for each doc it edits whose hash is known,
  * so the host can refuse an edit worked out on text that has since changed. Any other message, and an
  * editText that already carries hashes or edits no doc with a known hash, is returned as it came.
  * - hashForPath: the `hash_sha256` of the doc at a path, as the webview last received it
@@ -174,7 +174,7 @@ export function resolveFileIntegrationDeclaration(doc: Doc | undefined, workspac
 export function withDocHashes(message: unknown, hashForPath: (doc_path: string) => string | undefined, fallback_doc_path?: string): unknown {
     if (typeof message !== 'object' || message === null) { return message; }
     const candidate = message as Record<string, unknown>;
-    if (candidate.type !== 'editText' || candidate.doc_hashes !== undefined) { return message; }
+    if ((candidate.type !== 'editText' && candidate.type !== 'storyMove') || candidate.doc_hashes !== undefined) { return message; }
     const changes_by_doc = candidate.changes_by_doc;
     const single_path = typeof candidate.docPath === 'string' ? candidate.docPath : fallback_doc_path;
     const single_paths = single_path ? [single_path] : [];

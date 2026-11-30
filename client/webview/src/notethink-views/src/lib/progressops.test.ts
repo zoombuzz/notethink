@@ -57,8 +57,13 @@ describe('taskCountOf', () => {
     });
 
     it('does not count the boxes of a story nested below it', () => {
-        const note = storyNote('### Outer [](?id=o&status=doing)\n\n+ [X] mine\n\n#### Inner [](?id=i)\n\n+ [ ] theirs\n+ [ ] theirs too\n');
+        const note = storyNote('## Outer [](?id=o&status=doing)\n\n+ [X] mine\n\n### Inner [](?id=i)\n\n+ [ ] theirs\n+ [ ] theirs too\n');
         expect(taskCountOf(note.children_body)).toEqual({ done: 1, total: 1 });
+    });
+
+    it('counts the boxes in a story\'s sections, whatever heading depth below the story they sit at', () => {
+        const note = storyNote('### Story [](?id=s&status=doing)\n\n+ [X] own\n\n#### Questions\n\n+ [ ] asked\n\n#### Tasks\n\n+ [X] done\n+ [ ] todo\n\n##### Deeper\n\n+ [ ] deep\n');
+        expect(taskCountOf(note.children_body)).toEqual({ done: 2, total: 5 });
     });
 
     it('turns a count into a rounded percent, or none without boxes', () => {

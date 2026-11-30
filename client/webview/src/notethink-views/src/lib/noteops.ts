@@ -3,6 +3,7 @@ import type { NoteProps, MdastNode, TextSelection, ClickPositionInfo, LineTag } 
 import type { GroupDisplayEntry } from "../types/Messages";
 import { INTEGRATION_MODE_CURRENT_FILE } from "../types/IntegrationMode";
 import { ABSENT_VALUE_BUCKET, FIRST_LEVEL_FOLDER_KEY, KANBAN_AXIS_KEY, axisField, categoricalGroupFor, projectNoteOntoAxis, type Axis } from "./axisops";
+import { STORY_HEADING_DEPTH } from "./dividerops";
 import { projectNameFromRelativePath } from "./originops";
 import { isVirtualNote } from "./virtualnoteops";
 
@@ -423,6 +424,16 @@ export const BODY_DISPLAYS = ['top', 'nextTask'] as const;
 export type BodyDisplay = typeof BODY_DISPLAYS[number];
 export const BODY_DISPLAY_DEFAULT: BodyDisplay = 'top';
 
+// what a card drag writes: the story's own text moving in its file, or ordering linetags only
+export const DRAG_REORDERS = ['fileOrder', 'linetags'] as const;
+export type DragReorder = typeof DRAG_REORDERS[number];
+export const DRAG_REORDER_DEFAULT: DragReorder = 'fileOrder';
+
+/** A stored drag reorder value as one the board acts on: anything but a known choice is the default */
+export function resolveDragReorder(value: unknown): DragReorder {
+    return DRAG_REORDERS.includes(value as DragReorder) ? value as DragReorder : DRAG_REORDER_DEFAULT;
+}
+
 /**
  * Find the seq of the first incomplete task (listItem with checked === false)
  * in a note's children_body tree. Returns undefined if no incomplete task found.
@@ -623,8 +634,8 @@ export function kanbanColumnValue(note: NoteProps, axis: Axis = 'status'): strin
  * Notes in one group on an axis, in display order: selected by `kanbanColumnValue`, sorted by
  * `kanbanNoteOrder`. Shared so the group builder and drag projection agree on membership and order.
  */
-export function notesInKanbanColumn(notes: Array<NoteProps>, column_value: string, axis: Axis = 'status'): Array<NoteProps> {
-    return notes.filter(note => kanbanColumnValue(note, axis) === column_value).sort(kanbanNoteOrder);
+export function notesInKanbanColumn(notes: Array<NoteProps>, column_value: string, axis: Axis = 'status', drag_reorder: DragReorder = 'linetags'): Array<NoteProps> {
+    return notes.filter(note => kanbanColumnValue(note, axis) === column_value).sort(drag_reorder === 'fileOrder' ? kanbanFileNoteOrder : kanbanNoteOrder);
 }
 
 /**
@@ -699,6 +710,30 @@ export function kanbanNoteOrder(a: NoteProps, b: NoteProps): number {
     if (has_a) { return 1; }
     if (has_b) { return -1; }
     // case 3: neither weighted - implicit relevance order
+    return noteOrder(a, b);
+}
+
+/**
+ * Where a note's heading begins in its own source file: the pre-merge offset in folder mode, else its
+ * in-tree position. Increases down a file, so it orders two notes of the same file.
+ */
+export function noteSourceOffset(note: NoteProps): number {
+    return note.origin?.source_position?.start.offset ?? note.position.start.offset;
+}
+
+// the transient rank a drop's projection gives the destination group's cards under file order; never written to a file
+export const KANBAN_PROJECTED_RANK_KEY = 'nt_kanban_projected_rank';
+
+/**
+ * Kanban ordering under file order: ordering weights written in a file are neither read nor removed, so
+ * the order is the aggregate's own (`noteOrder`: file rank, file mtime, then position in the file). The one
+ * exception is the transient projected rank a drop gives the destination group's cards until the file's
+ * own change arrives, which decides between two cards that both carry one.
+ */
+export function kanbanFileNoteOrder(a: NoteProps, b: NoteProps): number {
+    const rank_a = a?.linetags?.[KANBAN_PROJECTED_RANK_KEY]?.value_numeric;
+    const rank_b = b?.linetags?.[KANBAN_PROJECTED_RANK_KEY]?.value_numeric;
+    if (rank_a !== undefined && rank_b !== undefined && rank_a !== rank_b) { return rank_a > rank_b ? 1 : -1; }
     return noteOrder(a, b);
 }
 
@@ -831,6 +866,98 @@ export function isInnermostHighlighted(note: NoteProps): boolean {
     if (note.focused) {
         const chain = options?.cropped_focused_seqs ?? options?.focused_seqs ?? [];
         return chain.length === 0 || chain[chain.length - 1] === note.seq;
+    }
+    return false;
+}
+
+// suffix on a list item's stable_id for its entry on view_expanded_ids, beside the bare id a card's Show more uses
+const LIST_ITEM_EXPANSION_SUFFIX = '#open';
+
+/** the nested list notes directly under a list item; an item with none keeps its plain bullet */
+export function nestedListsOf(note: NoteProps): NoteProps[] {
+    return (note.children_body ?? []).filter((child): child is NoteProps => 'seq' in child && child.seq !== undefined && (child as NoteProps).type === 'list');
+}
+
+/**
+ * The view_expanded_ids entry holding one list item open: its stable_id (the story's id plus the item's ordinal path,
+ * which survives a re-parse) plus a suffix. Undefined for a note with no identity, which then keeps its own state.
+ */
+export function listItemExpansionKey(note: NoteProps): string | undefined {
+    return note.stable_id === undefined ? undefined : `${note.stable_id}${LIST_ITEM_EXPANSION_SUFFIX}`;
+}
+
+function subtreeHasSeq(items: Array<NoteProps | MdastNode>, seq: number): boolean {
+    return items.some(item => 'seq' in item && item.seq !== undefined && ((item as NoteProps).seq === seq || subtreeHasSeq((item as NoteProps).children_body ?? [], seq)));
+}
+
+/** the story heading a note sits in: its nearest ancestor heading at story depth, else its nearest ancestor heading */
+function storyHeadingOf(note: NoteProps): NoteProps | undefined {
+    const headings = (note.parent_notes ?? []).filter(parent => parent.type === 'heading');
+    return [...headings].reverse().find(heading => heading.depth === STORY_HEADING_DEPTH) ?? headings[headings.length - 1];
+}
+
+/**
+ * Whether a heading is a section of a story (Questions, Tasks, Review, Release, Background, or any heading
+ * deeper than the story's own): it sits below a heading at story depth. A heading of a file's `#` or `##`
+ * levels, and a story itself, are never sections, so a board of stories never collapses.
+ */
+export function isStorySection(note: NoteProps | undefined): boolean {
+    if (!note || note.type !== 'heading' || (note.depth ?? 0) <= STORY_HEADING_DEPTH) { return false; }
+    return (note.parent_notes ?? []).some(parent => parent.type === 'heading' && parent.depth === STORY_HEADING_DEPTH);
+}
+
+/** whether the story a note sits in has sections, so its bullets are drawn plain and its sections fold instead */
+export function isInSectionedStory(note: NoteProps): boolean {
+    const story = (note.parent_notes ?? []).find(parent => parent.type === 'heading' && parent.depth === STORY_HEADING_DEPTH);
+    return !!story && (story.children_body ?? []).some(child => 'seq' in child && (child as NoteProps).type === 'heading');
+}
+
+function caretInFocusedCard(note: NoteProps): number | undefined {
+    const options = note.display_options;
+    const caret = options?.caret_offset as number | undefined;
+    const focused_seqs = options?.focused_seqs ?? [];
+    const in_focused_card = focused_seqs.includes(note.seq) || (note.parent_notes ?? []).some(parent => focused_seqs.includes(parent.seq));
+    return in_focused_card ? caret : undefined;
+}
+
+/** whether the caret of a focused card sits inside a list item's nested list, the part its fold hides */
+export function isCaretInListItemFold(note: NoteProps): boolean {
+    const caret = caretInFocusedCard(note);
+    return caret !== undefined && nestedListsOf(note).some(list => caret >= list.position.start.offset && caret <= list.position.end.offset);
+}
+
+/** whether the caret of a focused card sits below a story section's heading line, in the part its fold hides */
+export function isCaretInSectionFold(note: NoteProps): boolean {
+    const caret = caretInFocusedCard(note);
+    const body_start = note.position.end.offset;
+    const body_end = note.position.end_body?.offset ?? body_start;
+    return caret !== undefined && caret > body_start && caret <= body_end;
+}
+
+/**
+ * Whether a list item must be drawn open though the reader has not opened it, derived per render and never stored:
+ * the editor caret sits inside its nested list in a focused card, or under the nextTask body display the first
+ * incomplete task of its story is inside that list, so the line the card frames is not hidden.
+ */
+export function isListItemForcedOpen(note: NoteProps): boolean {
+    const nested = nestedListsOf(note);
+    if (nested.length === 0) { return false; }
+    if (isCaretInListItemFold(note)) { return true; }
+    if (note.display_options?.settings?.bodyDisplay === 'nextTask') {
+        const story = storyHeadingOf(note);
+        const first_seq = story ? findFirstIncompleteTaskSeq(story.children_body ?? []) : undefined;
+        if (first_seq !== undefined && subtreeHasSeq(nested, first_seq)) { return true; }
+    }
+    return false;
+}
+
+/** the same rule for a story section, whose folded body is everything below its heading line */
+export function isSectionForcedOpen(note: NoteProps): boolean {
+    if (isCaretInSectionFold(note)) { return true; }
+    if (note.display_options?.settings?.bodyDisplay === 'nextTask') {
+        const story = storyHeadingOf(note);
+        const first_seq = story ? findFirstIncompleteTaskSeq(story.children_body ?? []) : undefined;
+        if (first_seq !== undefined && subtreeHasSeq(note.children_body ?? [], first_seq)) { return true; }
     }
     return false;
 }

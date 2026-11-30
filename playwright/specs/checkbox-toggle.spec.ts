@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { injectDocsFromFixture } from '../helpers/inject-docs';
 import { getCapturedMessages, clearCapturedMessages } from '../helpers/capture-messages';
 
@@ -7,6 +7,13 @@ import { getCapturedMessages, clearCapturedMessages } from '../helpers/capture-m
  * '-' and '+' bullets. The list-bullets fixture is flat (no nested stories), so its note carries no
  * origin and docPath must fall back to the view's own doc rather than posting undefined.
  */
+
+// the checkbox children sit in a contracted bullet, so the parent opens first, as a reader would
+async function openCheckboxParent(page: Page): Promise<void> {
+    const toggle = page.locator('li[data-expandable="true"]', { hasText: 'parent item with nested checkbox children' }).first().locator('> button[aria-expanded]');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
 
 test.describe('Checkbox toggle', () => {
 
@@ -17,7 +24,8 @@ test.describe('Checkbox toggle', () => {
 
     test('clicking a + bullet task checkbox posts editText with a docPath', async ({ page }) => {
         const injected = await injectDocsFromFixture(page, 'list-bullets.md');
-        await page.waitForSelector('input[type="checkbox"]', { timeout: 5000 });
+        await page.waitForSelector('input[type="checkbox"]', { state: 'attached', timeout: 5000 });
+        await openCheckboxParent(page);
 
         // the rendered checkbox must be interactive, not a disabled GFM render
         const second = page.locator('[role="rowheader"]', { hasText: 'second checkbox child' }).locator('input[type="checkbox"]');
@@ -40,7 +48,8 @@ test.describe('Checkbox toggle', () => {
 
     test('clicking an already-checked task posts editText that clears the state char', async ({ page }) => {
         await injectDocsFromFixture(page, 'list-bullets.md');
-        await page.waitForSelector('input[type="checkbox"]', { timeout: 5000 });
+        await page.waitForSelector('input[type="checkbox"]', { state: 'attached', timeout: 5000 });
+        await openCheckboxParent(page);
 
         const first = page.locator('[role="rowheader"]', { hasText: 'first checkbox child' }).locator('input[type="checkbox"]');
         await expect(first).toBeChecked();

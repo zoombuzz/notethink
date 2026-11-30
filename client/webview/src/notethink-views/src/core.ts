@@ -4,7 +4,7 @@
  * renderer exchange. Nothing reachable from here imports React or a stylesheet or touches the DOM when it
  * loads, so a renderer that is not the React webview can build on it. `core.test.ts` holds that line.
  */
-export { buildKanbanDragEndPayload, type KanbanDragEndPayloadInput } from "./components/views/kanban/kanbanDragEndPayload";
+export { buildKanbanDragEndPayload, fileOrderNeighbours, type KanbanDragEndPayloadInput } from "./components/views/kanban/kanbanDragEndPayload";
 export { ABSENT_VALUE_BUCKET, KANBAN_AXIS_KEY } from "./lib/axisops";
 export { convertMdastToNoteHierarchy, type MdastInput } from "./lib/convertMdastToNoteHierarchy";
 export { BUILD_TARGET_DIVIDER_VALUE, BUILD_TARGET_LABEL, DIVIDER_LINE, isBuildTargetDivider, isDividerLine, parseDividerLine } from "./lib/dividerops";
@@ -34,6 +34,7 @@ export {
     calculateTextChangesForCheckbox,
     flattenAllNotes,
     kanbanColumnValue,
+    kanbanFileNoteOrder,
     kanbanNoteOrder,
     noteOrder,
     notesInKanbanColumn,
@@ -63,6 +64,8 @@ export {
     PROTOCOL_VERSION,
     type EditTextChange,
     type EditTextMessage,
+    type StoryMoveMessage,
+    type StoryMoveRef,
     type ExtensionToWebviewMessage,
     type RequestInitialStateMessage,
     type ResolvedSettingsCascade,
@@ -72,4 +75,4 @@ export {
     type UpdateSettingMessage,
     type WebviewToExtensionMessage,
 } from "./types/Messages";
-export type { LineTag, MdastNode, NoteDivider, NoteOrigin, NoteProps, TextPosition } from "./types/NoteProps";
+export type { DividerStyle, LineTag, MdastNode, NoteDivider, NoteOrigin, NoteProps, TextPosition } from "./types/NoteProps";

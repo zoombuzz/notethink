@@ -23,6 +23,7 @@ import {
 import type { HashMapOf, Doc } from '../types/general';
 import { ActivityCommands } from './ActivityCommands';
 import { BoardLineCommands } from './BoardLineCommands';
+import { StoryMoveCommands } from './StoryMoveCommands';
 import { CoordinatorCommands } from './CoordinatorCommands';
 import type { AgentAnalyser } from './AgentAnalyser';
 import type { AudioCaptureCoordinator, AudioPanelRegistration } from './AudioCaptureCoordinator';
@@ -135,6 +136,7 @@ export class PanelSession {
 	private readonly activity_commands: ActivityCommands;
 	private readonly coordinator_commands: CoordinatorCommands;
 	private readonly board_line_commands: BoardLineCommands;
+	private readonly story_move_commands: StoryMoveCommands;
 	private readonly post_to_webview: (message: Record<string, unknown>) => void;
 	private activity_demanded = false;
 	private readonly last_parse_duration_ms = new Map<string, number>();
@@ -163,6 +165,7 @@ export class PanelSession {
 		this.post_to_webview = (message: Record<string, unknown>): void => { this.webviewPanel.webview.postMessage(message); };
 		this.activity_commands = new ActivityCommands(this.base_uri, this.activity_analyser, this.post_to_webview, () => this.activityTargetColumn());
 		this.coordinator_commands = new CoordinatorCommands(this.activity_analyser, this.post_to_webview);
+		this.story_move_commands = new StoryMoveCommands(this.post_to_webview, (doc_path, changes) => this.applyEditTextToDoc(doc_path, changes), doc_path => this.resolveWorkspaceUri(doc_path), async document => { this.sendDoc(await this.buildDoc(document, this.isFolderScoped(document.uri.path))); });
 		this.board_line_commands = new BoardLineCommands(this.activity_analyser, this.post_to_webview, (abs_path, changes) => this.applyEditTextToDoc(abs_path, changes), abs_path => this.resolveWorkspaceUri(abs_path));
 	}
 
@@ -550,6 +553,7 @@ export class PanelSession {
 			if (await this.activity_commands.handleMessage(e)) { return; }
 			if (await this.coordinator_commands.handleMessage(e)) { return; }
 			if (await this.board_line_commands.handleMessage(e)) { return; }
+			if (await this.story_move_commands.handleMessage(e)) { return; }
 			switch (e.type) {
 				case 'requestInitialState': return this.handleRequestInitialState();
 				case 'updateSetting': return this.handleUpdateSetting(e);

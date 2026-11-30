@@ -1,5 +1,6 @@
 import Debug from "debug";
 import { useCallback, useLayoutEffect, useState } from "react";
+import { dispatchCaretDismiss } from "../../../lib/caretdom";
 import { BODY_DISPLAY_DEFAULT, findBodyItemElement, findFirstIncompleteTaskSeq, type BodyDisplay } from "../../../lib/noteops";
 import type { MdastNode, NoteProps } from "../../../types/NoteProps";
 
@@ -27,6 +28,8 @@ export interface UseMarkdownNoteBodyScrollArgs {
     body_raw: string | undefined;
     caret_offset: number | undefined;
     body_display?: BodyDisplay;
+    layout_key?: string;
+    show_less_ref?: React.MutableRefObject<boolean>;
 }
 
 /**
@@ -39,12 +42,13 @@ export interface UseMarkdownNoteBodyScrollArgs {
  * outside the visible window, or falls back to the body display: the top of the body under `top`, the
  * first incomplete task under `nextTask`. Only the body's own scrollTop is written, never the page's.
  * Sharing one effect keeps the task-aware branch from re-firing and stomping a caret position the
- * caret-aware branch left alone.
+ * caret-aware branch left alone. The re-clip a Show less click causes (show_less_ref) is not framed to the caret: the
+ * body opens at its display position, and a caret line outside it asks the view to drop the caret (dispatchCaretDismiss).
  * first_incomplete_seq is deliberately not memoised: seq is reassigned on every re-parse, so a
  * content-keyed cache could resolve a stale seq to the wrong note in the same card.
  */
 export function useMarkdownNoteBodyScroll(args: UseMarkdownNoteBodyScrollArgs): MarkdownNoteBodyScrollState {
-    const { body_ref, should_clip, focused, children_body, body_raw, caret_offset } = args;
+    const { body_ref, should_clip, focused, children_body, body_raw, caret_offset, show_less_ref } = args;
     const body_display = args.body_display ?? BODY_DISPLAY_DEFAULT;
     const [scrolled_top, setScrolledTop] = useState(0);
     const [at_bottom, setAtBottom] = useState(false);
@@ -58,12 +62,33 @@ export function useMarkdownNoteBodyScroll(args: UseMarkdownNoteBodyScrollArgs): 
         setScrolledTop(el.scrollTop);
         setAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - AT_BOTTOM_TOLERANCE_PX);
     }, [body_ref]);
+    // a folded list item opening changes the scroll extent but not the scroll position, so only the fade state is re-read
+    useLayoutEffect(() => {
+        const el = body_ref.current;
+        if (!el) { return; }
+        setScrolledTop(el.scrollTop);
+        setAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - AT_BOTTOM_TOLERANCE_PX);
+    }, [body_ref, args.layout_key]);
     const first_incomplete_seq = body_display === 'nextTask' ? findFirstIncompleteTaskSeq(children_body ?? []) : undefined;
     useLayoutEffect(() => {
         const el = body_ref.current;
         if (!el) { return; }
+        // the Show less control re-clips the body at its display position; a caret line leaving the visible part is dropped
+        const after_show_less = show_less_ref?.current === true;
+        if (show_less_ref) { show_less_ref.current = false; }
         if (!should_clip) {
             applyBodyScroll(0);
+            return;
+        }
+        if (after_show_less) {
+            const task_el = first_incomplete_seq !== undefined ? el.querySelector<HTMLElement>(`[data-seq="${first_incomplete_seq}"]`) : null;
+            applyBodyScroll(task_el ? Math.max(0, task_el.offsetTop - SCROLL_CONTEXT_PX) : 0);
+            const caret_el = caret_offset !== undefined ? findBodyItemElement(el, caret_offset) : undefined;
+            if (caret_el) {
+                const body_rect = el.getBoundingClientRect();
+                const caret_rect = caret_el.getBoundingClientRect();
+                if (caret_rect.bottom <= body_rect.top || caret_rect.top >= body_rect.bottom) { dispatchCaretDismiss(el); }
+            }
             return;
         }
         if (focused && caret_offset !== undefined) {

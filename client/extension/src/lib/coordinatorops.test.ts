@@ -4,15 +4,14 @@ import {
     COORDINATOR_VENDOR_NAMES,
     boardDocFor,
     boardLineFloor,
-    boardLinePositions,
-    classifyStory,
-    goDateStamp,
+    shipLinePosition,
+    buildTargetPosition,
+    parseBoardLayout,
     planBoardMove,
     buildCoordinatorEnvelope,
     compactStamp,
     boardLinesFrom,
     coordinatorsFrom,
-    isBuildable,
     isCoordinatorEntry,
     isCoordinatorVendorName,
     isMarkerPushed,
@@ -219,12 +218,12 @@ describe('buildCoordinatorEnvelope', () => {
 });
 
 function story(id: string, fields: Partial<BoardStory> = {}): BoardStory {
-    return { id, title: id, status: '', convoys: [], operator_steps: [], sent: false, markers: [], open_question: false, blocked: false, line_start: 0, line: `### ${id}`, ...fields };
+    return { id, title: id, status: '', convoys: [], operator_steps: [], markers: [], open_question: false, blocked: false, line_start: 0, line: `### ${id}`, ...fields };
 }
 
 describe('parseBoardStories line facts', () => {
     const text = [
-        '### Sent one [](?id=sent-one&sent=go-1)',
+        '### Plain one [](?id=sent-one&sent=go-1)',
         '+ [ ] a task',
         '',
         '### Asked [](?id=asked&status=doing)',
@@ -240,69 +239,20 @@ describe('parseBoardStories line facts', () => {
         '+ [X] blocked tasks that are ticked do not count',
     ].join('\n');
 
-    it('reads the sent tag, an open question and a blocked note', () => {
+    it('reads an open question and a blocked note', () => {
         const stories = parseBoardStories(text);
-        expect(stories.map(s => [s.id, s.sent, s.open_question, s.blocked])).toEqual([
-            ['sent-one', true, false, false],
-            ['asked', false, true, false],
-            ['stuck', false, false, true],
-            ['placed', true, false, false],
-            ['plain', false, false, false],
+        expect(stories.map(s => [s.id, s.open_question, s.blocked])).toEqual([
+            ['sent-one', false, false],
+            ['asked', true, false],
+            ['stuck', false, true],
+            ['placed', false, false],
+            ['plain', false, false],
         ]);
     });
 
     it('reads the machines a coord tag names', () => {
         const stories = parseBoardStories(text);
         expect(stories.map(s => s.markers)).toEqual([[], [], [], ['host-a', 'host-b'], []]);
-    });
-});
-
-describe('isBuildable', () => {
-    it('takes a story that was sent, is delegated or is the one in flight', () => {
-        expect(isBuildable(story('a', { sent: true }))).toBe(true);
-        expect(isBuildable(story('delegated-b'))).toBe(true);
-        expect(isBuildable(story('c', { status: 'doing' }), { in_flight: ['c'] })).toBe(true);
-        expect(isBuildable(story('d'))).toBe(false);
-    });
-
-    it('does not take a story at doing that is neither sent, delegated nor in flight', () => {
-        expect(isBuildable(story('c', { status: 'doing' }))).toBe(false);
-        expect(isBuildable(story('c', { status: 'doing' }), { in_flight: ['other'] })).toBe(false);
-    });
-
-    it('leaves out a story at code-review or testing even when it was sent or is in flight', () => {
-        expect(isBuildable(story('a', { sent: true, status: 'code-review' }))).toBe(false);
-        expect(isBuildable(story('a', { status: 'testing' }), { in_flight: ['a'] })).toBe(false);
-    });
-
-    it('leaves out a story parked on a question, a blocked note, a manual task or a delegated task', () => {
-        const parked: Array<Partial<BoardStory>> = [{ open_question: true }, { blocked: true }, { operator_steps: ['sign it'] }, { convoys: ['repo-b'] }];
-        for (const fields of parked) {
-            expect(isBuildable(story('a', { sent: true, ...fields }))).toBe(false);
-            expect(isBuildable(story('a', fields), { in_flight: ['a'] })).toBe(false);
-        }
-    });
-
-    it('leaves out a story whose id an open question of the coordinator names whole', () => {
-        const facts: BoardLineFacts = { waiting_questions: ['which way for fix-the-thing (a)?', 'and `other`'] };
-        expect(isBuildable(story('fix-the-thing', { sent: true }), facts)).toBe(false);
-        expect(isBuildable(story('fix', { sent: true }), facts)).toBe(true);
-        expect(isBuildable(story('thing', { sent: true }), facts)).toBe(true);
-        expect(isBuildable(story('other', { sent: true }), facts)).toBe(false);
-        expect(isBuildable(story('fix-the-thing', { sent: true }), { waiting_questions: ['fix-the-thing-two?'] })).toBe(true);
-        expect(isBuildable(story('a.b', { sent: true }), { waiting_questions: ['aXb?'] })).toBe(true);
-    });
-
-    it('leaves out a sent story whose coord tag excludes the coordinator machine, but not one with no tag or an unknown machine', () => {
-        const placed = story('a', { sent: true, markers: ['host-b'] });
-        expect(isBuildable(placed, { machine: 'host-a.example.test' })).toBe(false);
-        expect(isBuildable(placed, { machine: 'host-b.example.test' })).toBe(true);
-        expect(isBuildable(placed, {})).toBe(true);
-        expect(isBuildable(story('a', { sent: true }), { machine: 'host-a' })).toBe(true);
-    });
-
-    it('does not apply a coord tag to the story in flight', () => {
-        expect(isBuildable(story('a', { markers: ['host-b'] }), { machine: 'host-a', in_flight: ['a'] })).toBe(true);
     });
 });
 
@@ -363,49 +313,34 @@ describe('isMarkerPushed', () => {
     });
 });
 
-describe('boardLinePositions', () => {
-    it('counts the stories at or above the last story each line marks', () => {
-        const stories = [
-            story('a', { status: 'code-review' }),
-            story('b', { status: 'doing' }),
-            story('c', { status: 'doing', open_question: true }),
-            story('d', { sent: true }),
-            story('e'),
-        ];
-        expect(boardLinePositions(stories)).toEqual({ build_after: 4, ship_after: 1 });
-        expect(boardLinePositions(stories, { ready_ids: ['e'] })).toEqual({ build_after: 4, ship_after: 1 });
-        expect(boardLinePositions(stories, { ready_ids: ['b', 'c', 'd', 'e'] })).toEqual({ build_after: 5, ship_after: 5 });
-    });
-
+describe('shipLinePosition and buildTargetPosition', () => {
     it('ends the ship line at the unbroken run of shippable stories from the top, stopping at the first story that is not', () => {
         const stories = [story('a', { status: 'code-review' }), story('b', { status: 'testing' }), story('c'), story('d', { status: 'code-review' })];
-        expect(boardLinePositions(stories).ship_after).toBe(2);
-        expect(boardLinePositions(stories, { ready_ids: ['c'] }).ship_after).toBe(4);
+        expect(shipLinePosition(stories)).toBe(2);
+        expect(shipLinePosition(stories, { ready_ids: ['c'] })).toBe(4);
     });
 
     it('draws no ship line when the first story is not shippable, however many below it are', () => {
         const stories = [story('a'), story('b', { status: 'code-review' }), story('c', { status: 'code-review' })];
-        expect(boardLinePositions(stories).ship_after).toBe(0);
-        expect(boardLinePositions(stories, { ready_ids: ['b'] }).ship_after).toBe(0);
+        expect(shipLinePosition(stories)).toBe(0);
+        expect(shipLinePosition(stories, { ready_ids: ['b'] })).toBe(0);
+        expect(shipLinePosition([])).toBe(0);
     });
 
-    it('puts the solid line on the story in flight and not on a later story left at doing', () => {
-        const stories = [story('a', { sent: true }), story('b', { status: 'doing' }), story('c', { status: 'doing' })];
-        expect(boardLinePositions(stories, {}).build_after).toBe(1);
-        expect(boardLinePositions(stories, { in_flight: ['b'] }).build_after).toBe(2);
+    it('takes the build target position from the lowest written line, and none from a board with no line', () => {
+        const text = '### A\n\n\n--- build target ---\n\n\n### B\n\n\n--- other ---\n\n\n===  build target  ===\n\n\n### C\n';
+        const { stories, build_targets } = parseBoardLayout(text);
+        expect(stories.map(s => s.id)).toEqual(['a', 'b', 'c']);
+        expect(build_targets.map(line => line.after)).toEqual([1, 2]);
+        expect(buildTargetPosition(build_targets)).toBe(2);
+        expect(buildTargetPosition(parseBoardLayout('### A\n').build_targets)).toBeUndefined();
     });
 
-    it('never puts the build line above the ship line: with nothing left to build it sits directly under it', () => {
-        const stories = [story('a', { status: 'code-review' }), story('b', { status: 'code-review' }), story('c'), story('d')];
-        expect(boardLinePositions(stories)).toEqual({ build_after: 2, ship_after: 2 });
-        expect(boardLinePositions(stories, { ready_ids: ['a', 'b'] })).toEqual({ build_after: 2, ship_after: 2 });
-        const sent = [...stories.slice(0, 3), story('d', { sent: true })];
-        expect(boardLinePositions(sent)).toEqual({ build_after: 4, ship_after: 2 });
-    });
-
-    it('is zero for both lines on a board with nothing to build or ship', () => {
-        expect(boardLinePositions([story('a'), story('b')])).toEqual({ build_after: 0, ship_after: 0 });
-        expect(boardLinePositions([], { ready_ids: ['a'] })).toEqual({ build_after: 0, ship_after: 0 });
+    it('reads a build target line by its linetag as well as its label, and a CRLF board', () => {
+        const text = '### A\r\n\r\n--- go --- [](?nt_divider=build-target)\r\n\r\n### B\r\n';
+        const { stories, build_targets } = parseBoardLayout(text);
+        expect(stories.map(s => s.title)).toEqual(['A', 'B']);
+        expect(build_targets).toEqual([{ after: 1, start: text.indexOf('--- go'), end: text.indexOf('\r\n\r\n### B') }]);
     });
 
     it('keeps the lines off a coordinator row, since they are read from the boards alone', () => {
@@ -417,7 +352,7 @@ describe('boardLinePositions', () => {
 });
 
 describe('boardLinesFrom', () => {
-    const TEXT = '# Todo\n\n\n### One [](?id=one&sent=go-1)\n\n\n### Two [](?id=two)\n\n\n### Three [](?id=three&status=code-review)\n';
+    const TEXT = '# Todo\n\n\n### One [](?id=one)\n\n\n--- build target ---\n\n\n### Two [](?id=two)\n\n\n### Three [](?id=three&status=code-review)\n';
     const docs = [
         { doc_path: 'demo/docstech/users/dev/todo.md', text: TEXT },
         { doc_path: 'demo/docstech/users/dev/done.md', text: '### Old [](?id=old&status=doing)\n' },
@@ -425,13 +360,32 @@ describe('boardLinesFrom', () => {
         { doc_path: 'bare/docstech/users/dev/todo.md', text: '# Todo\n' },
     ];
 
+    it('never takes a batch line for a build target line, in any of its four forms', () => {
+        const path = 'demo/docstech/users/dev/todo.md';
+        for (const line of ['--- batch ---', '___ Batch ___', '=== BATCH ===', '--- - batch - ---', '--- building now --- [](?nt_divider=batch)']) {
+            const [entry] = boardLinesFrom([{ doc_path: path, text: `### One [](?id=one)\n\n\n${line}\n\n\n### Two [](?id=two)\n` }]);
+            expect(entry.build_after).toBeUndefined();
+        }
+    });
+
+    it('places lines the same whether or not a story carries the retired sent tag', () => {
+        const path = 'demo/docstech/users/dev/todo.md';
+        const plain = '### One [](?id=one)\n\n\n--- build target ---\n\n\n### Two [](?id=two)\n';
+        const sent = plain.replace('?id=one', '?id=one&sent=go-1').replace('?id=two', '?id=two&sent=go-1');
+        expect(boardLinesFrom([{ doc_path: path, text: sent }])).toEqual(boardLinesFrom([{ doc_path: path, text: plain }]));
+    });
+
+    it('leaves build_after out of a board with no build target line', () => {
+        const [entry] = boardLinesFrom([{ doc_path: 'demo/docstech/users/dev/todo.md', text: '### One [](?id=one)\n' }]);
+        expect(entry).not.toHaveProperty('build_after');
+    });
+
     it('computes each user todo.md board alone, with no coordinator, leaving out done.md, other todo.md files and boards with no story', () => {
         expect(boardLinesFrom(docs)).toEqual([
             {
                 doc_path: 'demo/docstech/users/dev/todo.md',
                 story_ids: ['one', 'two', 'three'],
                 story_titles: ['One', 'Two', 'Three'],
-                story_states: ['sent', 'unsent', 'built'],
                 build_after: 1,
                 ship_after: 0,
                 floor_after: 0,
@@ -440,20 +394,20 @@ describe('boardLinesFrom', () => {
     });
 
     it('takes the facts of the board a document path names, leaving other boards to the statuses', () => {
-        const text = '### One [](?id=one)\n\n\n### Two [](?id=two)\n';
+        const text = '### One [](?id=one)\n\n\n--- build target ---\n\n\n### Two [](?id=two)\n';
         const boards = [{ doc_path: 'demo/docstech/users/dev/todo.md', text }, { doc_path: 'other/docstech/users/dev/todo.md', text }];
         const lines = boardLinesFrom(boards, new Map([['demo/docstech/users/dev/todo.md', { ready_ids: ['one', 'two'], in_flight: ['one'] }]]));
-        expect(lines.map(entry => [entry.doc_path, entry.build_after, entry.ship_after])).toEqual([['demo/docstech/users/dev/todo.md', 2, 2], ['other/docstech/users/dev/todo.md', 0, 0]]);
+        expect(lines.map(entry => [entry.doc_path, entry.build_after, entry.ship_after])).toEqual([['demo/docstech/users/dev/todo.md', 1, 2], ['other/docstech/users/dev/todo.md', 1, 0]]);
     });
 
     it('keeps both lines on a board where two stories share an id', () => {
-        const text = '### Same [](?id=same&status=code-review)\n\n\n### Same [](?id=same&sent=go-1)\n';
+        const text = '### Same [](?id=same&status=code-review)\n\n\n### Same [](?id=same)\n\n\n--- build target ---\n';
         const [entry] = boardLinesFrom([{ doc_path: 'demo/docstech/users/dev/todo.md', text }]);
         expect(entry).toMatchObject({ story_ids: ['same', 'same'], build_after: 2, ship_after: 1 });
     });
 
     it('puts boards in path order and bounds the story ids a board lists', () => {
-        const long = Array.from({ length: COORDINATOR_BOARD_MAX_STORIES + 20 }, (_, i) => `### S${i} [](?id=s${i}&sent=go-${i})\n`).join('\n\n');
+        const long = Array.from({ length: COORDINATOR_BOARD_MAX_STORIES + 20 }, (_, i) => `### S${i} [](?id=s${i})\n`).join('\n\n') + '\n\n\n--- build target ---\n';
         const [entry] = boardLinesFrom([{ doc_path: 'z/docstech/users/dev/todo.md', text: long }]);
         expect(entry.story_ids).toHaveLength(COORDINATOR_BOARD_MAX_STORIES);
         expect(entry.build_after).toBe(COORDINATOR_BOARD_MAX_STORIES);
@@ -463,32 +417,9 @@ describe('boardLinesFrom', () => {
 });
 
 
-describe('classifyStory', () => {
-    it('reads a story that has passed the release gate as built, whatever else it carries', () => {
-        expect(classifyStory(story('a', { status: 'code-review', open_question: true }))).toBe('built');
-        expect(classifyStory(story('a', { status: 'doing', sent: true }), { ready_ids: ['a'] })).toBe('built');
-    });
-
-    it('reads a story waiting on the operator, a convoy, another machine or the coordinator as parked', () => {
-        expect(classifyStory(story('a', { sent: true, open_question: true }))).toBe('parked');
-        expect(classifyStory(story('a', { blocked: true }))).toBe('parked');
-        expect(classifyStory(story('a', { operator_steps: ['reply'] }))).toBe('parked');
-        expect(classifyStory(story('a', { convoys: ['repo'] }))).toBe('parked');
-        expect(classifyStory(story('a', { sent: true }), { waiting_questions: ['which way for a?'] })).toBe('parked');
-        expect(classifyStory(story('a', { sent: true, markers: ['elsewhere'] }), { machine: 'here' })).toBe('parked');
-    });
-
-    it('reads a story in the ledger as in flight, even on another machine, and the rest as sent or unsent', () => {
-        expect(classifyStory(story('a', { markers: ['elsewhere'] }), { in_flight: ['a'], machine: 'here' })).toBe('flight');
-        expect(classifyStory(story('a', { sent: true }))).toBe('sent');
-        expect(classifyStory(story('delegated-x'))).toBe('sent');
-        expect(classifyStory(story('a'))).toBe('unsent');
-    });
-});
-
 describe('boardLineFloor', () => {
     it('is the ship line, or just below the lowest story in flight when that is lower', () => {
-        const stories = [story('a', { status: 'code-review' }), story('b', { sent: true }), story('c', { sent: true }), story('d')];
+        const stories = [story('a', { status: 'code-review' }), story('b'), story('c'), story('d')];
         expect(boardLineFloor(stories)).toBe(1);
         expect(boardLineFloor(stories, { in_flight: ['b'] })).toBe(2);
         expect(boardLineFloor(stories, { in_flight: ['b', 'c'] })).toBe(3);
@@ -496,8 +427,57 @@ describe('boardLineFloor', () => {
     });
 });
 
+describe('fenced code is never board structure', () => {
+    const GAP = '\n\n\n';
+    const LINE = '--- build target --- [](?nt_divider=build-target)';
+    const apply = (text: string, plan: ReturnType<typeof planBoardMove>): string => {
+        if ('code' in plan) { throw new Error(plan.code); }
+        return [...plan.changes].sort((a, b) => b.from - a.from).reduce((out, change) => out.slice(0, change.from) + change.insert + out.slice(change.to ?? change.from), text);
+    };
+    const board = (fence: string, body: string[]): string => ['# Todo', '', '', '### One [](?id=one)', '', fence, ...body, fence, '', '', '### Two [](?id=two)', '', '+ [ ] a task', ''].join('\n');
+
+    it.each(['```', '~~~', '````'])('reads no story or line inside a %s fence', fence => {
+        const layout = parseBoardLayout(board(fence, ['### ghost', '--- build target ---']));
+        expect(layout.stories.map(story => story.id)).toEqual(['one', 'two']);
+        expect(layout.build_targets).toEqual([]);
+    });
+
+    it('does not let a shorter or different fence line close a fence', () => {
+        const text = ['### One', '', '````', '```', '### ghost', '~~~~', '````', '', '### Two'].join('\n');
+        expect(parseBoardLayout(text).stories.map(story => story.id)).toEqual(['one', 'two']);
+    });
+
+    it('writes the line after a story whose body holds a fenced heading, outside the fence', () => {
+        const text = board('```', ['### ghost']);
+        const out = apply(text, planBoardMove(text, {}, 1, 'one', true));
+        expect(out).toBe(text.replace('### Two', `${LINE}${GAP}### Two`));
+    });
+
+    it('moves a written line past a fenced heading and a fenced line without joining inside the fence', () => {
+        const text = ['# Todo', '', '', LINE, '', '', '### One [](?id=one)', '', '~~~', '### ghost', '--- build target ---', '~~~', '', '', '### Two [](?id=two)', '', '+ [ ] a task', ''].join('\n');
+        const out = apply(text, planBoardMove(text, {}, 1, 'one'));
+        expect(out).toBe(['# Todo', '', '', '### One [](?id=one)', '', '~~~', '### ghost', '--- build target ---', '~~~', '', '', LINE, '', '', '### Two [](?id=two)', '', '+ [ ] a task', ''].join('\n'));
+    });
+
+    it('treats an unclosed fence as running to the end of the file', () => {
+        const text = ['### One [](?id=one)', '', '```', '### ghost', '--- build target ---'].join('\n');
+        const layout = parseBoardLayout(text);
+        expect(layout.stories.map(story => story.id)).toEqual(['one']);
+        expect(layout.build_targets).toEqual([]);
+        const out = apply(text, planBoardMove(text, {}, 1, 'one', true));
+        expect(out.startsWith(text)).toBe(true);
+        expect(out.endsWith(LINE)).toBe(true);
+    });
+
+    it('does not count a fenced open task as the story\'s', () => {
+        const text = ['### One [](?id=one)', '', '```', '+ [ ] a task [](?work=manual)', '```'].join('\n');
+        expect(parseBoardLayout(text).stories[0].operator_steps).toEqual([]);
+    });
+});
+
 describe('planBoardMove', () => {
-    const NOW = new Date('2026-11-19T23:30:00Z');
+    const GAP = '\n\n\n';
+    const LINE = '--- build target ---';
     const BOARD_TEXT = [
         '# Todo',
         '',
@@ -512,12 +492,15 @@ describe('planBoardMove', () => {
         '+ [ ] a task',
         '',
         '',
-        '### Asked [](?id=asked&sent=go-1)',
+        LINE,
+        '',
+        '',
+        '### Asked [](?id=asked)',
         '',
         '+ open question (decision): which way',
         '',
         '',
-        '### Later [](?id=later&sent=go-2&status=doing)',
+        '### Later [](?id=later&status=doing)',
         '',
         '',
         '### Last',
@@ -526,97 +509,169 @@ describe('planBoardMove', () => {
         '',
     ].join('\n');
 
-    function apply(text: string, changes: Array<{ from: number; to?: number; insert: string }>): string {
-        return [...changes].sort((a, b) => b.from - a.from).reduce((out, change) => out.slice(0, change.from) + change.insert + out.slice(change.to ?? change.from), text);
+    function planned(text: string, after: number, facts: BoardLineFacts = {}, after_id?: string): string {
+        const plan = planBoardMove(text, facts, after, after_id);
+        if ('code' in plan) { throw new Error(plan.code); }
+        return [...plan.changes].sort((a, b) => b.from - a.from).reduce((out, change) => out.slice(0, change.from) + change.insert + out.slice(change.to ?? change.from), text);
     }
 
-    it('stamps the date the tag carries in UTC', () => {
-        expect(goDateStamp(NOW)).toBe('20261119');
-        expect(goDateStamp(new Date('2026-01-02T00:00:00Z'))).toBe('20260102');
+    // the board with its build target lines taken out and the blank runs left alone
+    function withoutLine(text: string): string {
+        return text.replace(/\r?\n/g, '\n').split('\n').filter(line => !/^---[ \t]+build target[ \t]+---|^===[ \t]+build target[ \t]+===/.test(line)).join('\n').replace(/\n{3,}/g, GAP).trimEnd();
+    }
+
+    it('moves the line down past one story, with two blank lines either side and nothing else changed', () => {
+        const edited = planned(BOARD_TEXT, 3);
+        expect(edited).toBe(BOARD_TEXT.replace(`${LINE}\n\n\n### Asked`, '### Asked').replace('### Later', `${LINE}\n\n\n### Later`).replace('+ open question (decision): which way\n\n\n', '+ open question (decision): which way\n\n\n'));
+        expect(edited).toContain(`which way${GAP}${LINE}${GAP}### Later`);
+        expect(withoutLine(edited)).toBe(withoutLine(BOARD_TEXT));
     });
 
-    it('counts the stories below the ship line up to the drop, and hands over the unsent ones with targeted edits', () => {
-        const plan = planBoardMove(BOARD_TEXT, {}, 2, NOW);
-        expect(plan).toMatchObject({ count: 1, parked: [] });
-        const edited = apply(BOARD_TEXT, (plan as { changes: Array<{ from: number; to?: number; insert: string }> }).changes);
-        expect(edited).toContain('### Next [](?id=next&sent=go-20261119)');
-        expect(edited).not.toContain('sent=go-1)');
-        expect(edited).toContain('### Later [](?id=later&status=doing)');
-        expect(edited).toContain('### Asked [](?id=asked)');
-        expect(edited).toBe(BOARD_TEXT
-            .replace('### Next [](?id=next)', '### Next [](?id=next&sent=go-20261119)')
-            .replace('### Asked [](?id=asked&sent=go-1)', '### Asked [](?id=asked)')
-            .replace('### Later [](?id=later&sent=go-2&status=doing)', '### Later [](?id=later&status=doing)'));
+    it('moves the line up, to the top where the floor allows, and to the bottom', () => {
+        expect(planned(BOARD_TEXT, 1, {}, 'shipped')).toContain(`+ [X] done${GAP}${LINE}${GAP}### Next`);
+        const no_ship = BOARD_TEXT.replace('&status=code-review', '');
+        const top = planned(no_ship, 0);
+        expect(top).toBe(`# Todo${GAP}${LINE}${GAP}### Shipped [](?id=shipped)\n\n+ [X] done${GAP}### Next [](?id=next)\n\n+ [ ] a task${GAP}### Asked [](?id=asked)\n\n+ open question (decision): which way${GAP}### Later [](?id=later&status=doing)${GAP}### Last\n\n+ [ ] a task\n`);
+        const bottom = planned(BOARD_TEXT, 5);
+        expect(bottom.endsWith(`+ [ ] a task${GAP}${LINE}\n`)).toBe(true);
+        expect(withoutLine(bottom)).toBe(withoutLine(BOARD_TEXT));
+        expect(withoutLine(top)).toBe(withoutLine(no_ship));
     });
 
-    it('names the parked stories it will not build and neither counts nor tags them', () => {
-        const plan = planBoardMove(BOARD_TEXT, {}, 4, NOW);
-        expect(plan).toMatchObject({ count: 2, parked: ['Asked'] });
-        const edited = apply(BOARD_TEXT, (plan as { changes: Array<{ from: number; to?: number; insert: string }> }).changes);
-        expect(edited).toContain('### Asked [](?id=asked&sent=go-1)');
-        expect(edited).toContain('### Later [](?id=later&sent=go-2&status=doing)');
+    it('changes nothing for a drop where the line already is, and writes no sent tag', () => {
+        expect(planBoardMove(BOARD_TEXT, {}, 2)).toEqual({ changes: [] });
+        expect(planned(BOARD_TEXT, 4)).not.toContain('sent=');
     });
 
-    it('puts a new linetag at the end of a heading that has none', () => {
-        const plan = planBoardMove(BOARD_TEXT, {}, 5, NOW) as { changes: Array<{ from: number; to?: number; insert: string }> };
-        expect(apply(BOARD_TEXT, plan.changes)).toContain('### Last [](?sent=go-20261119)\n');
-    });
-
-    it('takes the sent tag off every story below the drop, and a tag left empty goes with its space', () => {
-        const text = '### A [](?sent=go-1)\n\n### B [](?id=b&sent=go-1)\n\n### C [](?sent=go-1&id=c)\n';
-        const plan = planBoardMove(text, {}, 0, NOW) as { changes: Array<{ from: number; to?: number; insert: string }>; count: number };
-        expect(plan.count).toBe(0);
-        expect(apply(text, plan.changes)).toBe('### A\n\n### B [](?id=b)\n\n### C [](?id=c)\n');
-    });
-
-    it('leaves a story in flight and a story that has passed the gate alone below the drop, and cannot drop above them', () => {
-        const text = '### A [](?id=a&sent=go-1)\n\n### B [](?id=b&sent=go-1&status=code-review)\n\n### C [](?id=c&sent=go-1)\n';
-        expect(planBoardMove(text, { in_flight: ['a'] }, 0, NOW)).toEqual({ code: 'above_floor' });
-        const plan = planBoardMove(text, { in_flight: ['a'] }, 1, NOW) as { changes: Array<{ from: number; to?: number; insert: string }> };
-        expect(apply(text, plan.changes)).toBe('### A [](?id=a&sent=go-1)\n\n### B [](?id=b&sent=go-1&status=code-review)\n\n### C [](?id=c)\n');
-    });
-
-    it('refuses a drop above the ship line or off the board, and writes nothing for a move that changes nothing', () => {
-        expect(planBoardMove(BOARD_TEXT, {}, 0, NOW)).toEqual({ code: 'above_floor' });
-        expect(planBoardMove(BOARD_TEXT, {}, 9, NOW)).toEqual({ code: 'bad_position' });
-        expect(planBoardMove(BOARD_TEXT, {}, 1.5, NOW)).toEqual({ code: 'bad_position' });
-        expect(planBoardMove('### A [](?id=a&sent=go-1)\n', {}, 1, NOW)).toMatchObject({ count: 1, changes: [] });
-    });
-
-    describe('which sent tags a move removes', () => {
-        type Changes = { changes: Array<{ from: number; to?: number; insert: string }> };
-        const TEXT = [
-            '### A [](?id=a&sent=go-1)',
+    describe('writing the line into a board that has none', () => {
+        const WRITTEN = '--- build target --- [](?nt_divider=build-target)';
+        const BARE = [
+            '# Todo',
             '',
-            '### B [](?id=b&sent=go-1)',
             '',
-            '### C [](?id=c&sent=go-1)',
+            '### One [](?id=one)',
             '',
-            '### Parked [](?id=p&sent=go-1)',
+            '#### Tasks',
             '',
-            '+ open question (decision): which way',
+            '+ [ ] a task',
+            '',
+            '',
+            '### Two [](?id=two)',
+            '',
+            '+ [ ] a task',
+            '',
+            '',
+            '### Three [](?id=three)',
+            '',
+            '+ [ ] a task',
             '',
         ].join('\n');
 
-        it('keeps a sent parked story below the old build line tagged when the line moves down', () => {
-            const text = TEXT.replace('### A [](?id=a&sent=go-1)', '### A [](?id=a)');
-            const plan = planBoardMove(text, {}, 2, NOW) as Changes;
-            const edited = apply(text, plan.changes);
-            expect(edited).toContain('### Parked [](?id=p&sent=go-1)');
+        function inserted(text: string, after: number, after_id?: string, facts: BoardLineFacts = {}): string {
+            const plan = planBoardMove(text, facts, after, after_id, true);
+            if ('code' in plan) { throw new Error(plan.code); }
+            return [...plan.changes].sort((a, b) => b.from - a.from).reduce((out, change) => out.slice(0, change.from) + change.insert + out.slice(change.to ?? change.from), text);
+        }
+
+        it('writes it at the top, in the middle and at the bottom, with two blank lines either side and nothing else changed', () => {
+            expect(inserted(BARE, 0, '')).toBe(BARE.replace('# Todo\n\n\n', `# Todo${GAP}${WRITTEN}${GAP}`));
+            expect(inserted(BARE, 2, 'two')).toBe(BARE.replace('### Three', `${WRITTEN}${GAP}### Three`));
+            const bottom = inserted(BARE, 3, 'three');
+            expect(bottom).toBe(`${BARE.trimEnd()}${GAP}${WRITTEN}\n`);
         });
 
-        it('untags only the stories between the drop and the old build line on a move up', () => {
-            const plan = planBoardMove(TEXT, {}, 1, NOW) as Changes;
-            const edited = apply(TEXT, plan.changes);
-            expect(edited).toContain('### A [](?id=a&sent=go-1)');
-            expect(edited).toContain('### B [](?id=b)');
-            expect(edited).toContain('### C [](?id=c)');
+        it('writes it after a story with sections, below the whole story', () => {
+            const edited = inserted(BARE, 1, 'one');
+            expect(edited).toContain(`#### Tasks\n\n+ [ ] a task${GAP}${WRITTEN}${GAP}### Two`);
+            expect(edited.replace(`${WRITTEN}${GAP}`, '')).toBe(BARE);
         });
 
-        it('keeps the tag of a sent story below the old build line on a move up', () => {
-            const plan = planBoardMove(TEXT, {}, 1, NOW) as Changes;
-            const edited = apply(TEXT, plan.changes);
-            expect(edited).toContain('### Parked [](?id=p&sent=go-1)');
+        it('writes it before another divider in the gap, and keeps CRLF', () => {
+            const batch = BARE.replace('### Three', `--- batch --- [](?nt_divider=batch)${GAP}### Three`);
+            expect(inserted(batch, 2, 'two')).toContain(`+ [ ] a task${GAP}${WRITTEN}${GAP}--- batch ---`);
+            const crlf = BARE.replace(/\n/g, '\r\n');
+            const edited = inserted(crlf, 2, 'two');
+            expect(edited).toContain(`+ [ ] a task\r\n\r\n\r\n${WRITTEN}\r\n\r\n\r\n### Three`);
+            expect(edited.replace(/\r\n/g, '').includes('\n')).toBe(false);
         });
+
+        it('is refused for a board that has gained a line, or a move for a board that has lost its own', () => {
+            const with_line = BARE.replace('### Three', `${WRITTEN}${GAP}### Three`);
+            expect(planBoardMove(with_line, {}, 1, 'one', true)).toEqual({ code: 'bad_position' });
+            expect(planBoardMove(BARE, {}, 1, 'one', false)).toEqual({ code: 'bad_position' });
+        });
+
+        it('is refused for a stale story, a drop above the floor and a position off the board', () => {
+            expect(planBoardMove(BARE, {}, 2, 'one', true)).toEqual({ code: 'bad_position' });
+            expect(planBoardMove(BARE, {}, 9, undefined, true)).toEqual({ code: 'bad_position' });
+            expect(planBoardMove(BARE, { in_flight: ['two'] }, 1, 'one', true)).toEqual({ code: 'above_floor' });
+            expect(planBoardMove(BARE.replace('### One [](?id=one)', '### One [](?id=one&status=code-review)'), {}, 0, '', true)).toEqual({ code: 'above_floor' });
+        });
+    });
+
+    it('refuses a drop above the ship line or a story in flight, a board with no line, and a position that is not on the board', () => {
+        expect(planBoardMove(BOARD_TEXT, {}, 0)).toEqual({ code: 'above_floor' });
+        expect(planBoardMove(BOARD_TEXT, { in_flight: ['next'] }, 1)).toEqual({ code: 'above_floor' });
+        expect(planBoardMove(withoutLine(BOARD_TEXT), {}, 3)).toEqual({ code: 'bad_position' });
+        expect(planBoardMove(BOARD_TEXT, {}, 9)).toEqual({ code: 'bad_position' });
+        expect(planBoardMove(BOARD_TEXT, {}, -1)).toEqual({ code: 'bad_position' });
+        expect(planBoardMove(BOARD_TEXT, {}, 2.5)).toEqual({ code: 'bad_position' });
+    });
+
+    it('refuses a drop whose story above is no longer the one the view saw', () => {
+        expect(planBoardMove(BOARD_TEXT, {}, 3, 'asked')).not.toHaveProperty('code');
+        expect(planBoardMove(BOARD_TEXT, {}, 3, 'later')).toEqual({ code: 'bad_position' });
+        expect(planBoardMove(BOARD_TEXT, {}, 3, '')).toEqual({ code: 'bad_position' });
+    });
+
+    it('moves only the lowest of two build target lines', () => {
+        const two = BOARD_TEXT.replace('### Last', `${LINE}${GAP}### Last`);
+        const edited = planned(two, 3);
+        expect(edited).toContain(`${LINE}${GAP}### Asked`);
+        expect(edited.match(/--- build target ---/g)).toHaveLength(2);
+        expect(edited).toContain(`which way${GAP}${LINE}${GAP}### Later`);
+        expect(edited).not.toContain(`a task${GAP}${LINE}${GAP}### Last`);
+    });
+
+    it('keeps another divider in the gap it drops into where it was among the stories', () => {
+        const other = BOARD_TEXT.replace('### Later', '--- note ---\n\n\n### Later');
+        const edited = planned(other, 3);
+        expect(edited).toContain(`which way${GAP}${LINE}${GAP}--- note ---${GAP}### Later`);
+        expect(withoutLine(edited)).toBe(withoutLine(other));
+    });
+
+    it('moves a line of the equals form with its linetag kept as written', () => {
+        const written = '=== build target === [](?nt_divider=build-target&x=1)';
+        const text = BOARD_TEXT.replace(LINE, written);
+        const edited = planned(text, 3);
+        expect(edited).toContain(`which way${GAP}${written}${GAP}### Later`);
+        const by_tag = BOARD_TEXT.replace(LINE, '--- ship it --- [](?nt_divider=build-target)');
+        expect(planned(by_tag, 3)).toContain(`which way${GAP}--- ship it --- [](?nt_divider=build-target)${GAP}### Later`);
+    });
+
+    it('keeps CRLF line breaks and the story text byte for byte', () => {
+        const crlf = BOARD_TEXT.replace(/\n/g, '\r\n');
+        const edited = planned(crlf, 3);
+        expect(edited.replace(/\r\n/g, '\n')).toBe(planned(BOARD_TEXT, 3));
+        expect(edited).not.toMatch(/[^\r]\n/);
+        expect(edited).toContain(`which way\r\n\r\n\r\n${LINE}\r\n\r\n\r\n### Later`);
+    });
+
+    it('heals uneven blank runs where the line leaves and joins', () => {
+        const uneven = BOARD_TEXT.replace(`${LINE}\n\n\n`, `\n${LINE}\n\n\n\n\n`);
+        const edited = planned(uneven, 3);
+        expect(edited).toContain(`a task${GAP}### Asked`);
+        expect(edited).toContain(`which way${GAP}${LINE}${GAP}### Later`);
+    });
+
+    it('moves a line that ends the file, and one that starts it', () => {
+        const last = BOARD_TEXT.replace(`${LINE}\n\n\n`, '').trimEnd() + `${GAP}${LINE}\n`;
+        const edited = planned(last, 2);
+        expect(edited).toContain(`a task${GAP}${LINE}${GAP}### Asked`);
+        expect(edited.endsWith('+ [ ] a task\n')).toBe(true);
+        const first = `${LINE}${GAP}${BOARD_TEXT.replace(`${LINE}\n\n\n`, '').replace('# Todo\n\n\n', '').replace('&status=code-review', '')}`;
+        const down = planned(first, 1);
+        expect(down.startsWith('### Shipped')).toBe(true);
+        expect(down).toContain(`+ [X] done${GAP}${LINE}${GAP}### Next`);
     });
 });

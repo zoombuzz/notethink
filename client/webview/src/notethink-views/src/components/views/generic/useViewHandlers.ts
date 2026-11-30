@@ -4,6 +4,7 @@ import type { MouseEvent } from "react";
 import { usePendingWorkContext } from "../../../hooks/PendingWorkContext";
 import { calculateTextChangesForCheckbox, focusedChainIdsFor, resolveCaretPosition } from "../../../lib/noteops";
 import { isAlreadyFocusedClick } from "../../../lib/noteui";
+import { dispatchClearHold } from "../../../lib/caretdom";
 import { FOLDER_VIEW_STATE_ID, captureEditorHold, nextExpandedIds, reconcileAutoIntegrationMode, writeViewExpandedIds, writeViewInteractionState, type EditorHold } from "../../../lib/viewstateops";
 import { INTEGRATION_MODE_CURRENT_FILE, INTEGRATION_MODE_FOLDER } from "../../../types/IntegrationMode";
 import type { ClickPositionInfo, NoteProps } from "../../../types/NoteProps";
@@ -159,6 +160,8 @@ export function useViewHandlers(
         getClearHandler: () => {
             return ((event: MouseEvent<HTMLElement>) => {
                 if (event.stopPropagation) { event.stopPropagation(); }
+                // every nested view level holds the clear, not only the one these handlers were built in
+                dispatchClearHold(event.currentTarget);
                 // the editor caret stays put; the hold keeps it from re-focusing the story it sits in until it moves
                 if (editor_hold_ref) {
                     editor_hold_ref.current = captureEditorHold(selection_ref.current, props.active_editor_doc_path, props.doc_text);

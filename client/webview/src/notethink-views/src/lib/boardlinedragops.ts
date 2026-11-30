@@ -1,8 +1,9 @@
 import * as l10n from "@vscode/l10n";
+import type { ActivityBoardLines } from "../types/AgentActivity";
 import type { BuildLineGap } from "./boardlineops";
 
 /**
- * Moving the build line: the pure half of the drag. Where the gaps between a group's cards lie along its
+ * Moving the build target line: the pure half of the drag. Where the gaps between a group's cards lie along its
  * axis, which gap a pointer is nearest, which gap a key steps to, and the words the confirmation says.
  */
 
@@ -65,24 +66,39 @@ export function stepGap(gaps: ReadonlyArray<BuildLineGap>, from_after: number, s
 
 /** the confirmation's title */
 export function buildConfirmTitle(): string {
-    return l10n.t('Move the build line');
+    return l10n.t('Move the build target line');
 }
 
-/** how many stories a drop would build, and the parked stories it leaves out by name */
-export function buildConfirmMessage(count: number, parked: ReadonlyArray<string>): string {
-    const built = count === 0
-        ? l10n.t('No story will be built.')
-        : count === 1 ? l10n.t('1 story will be built.') : l10n.t('{0} stories will be built.', count);
-    if (parked.length === 0) { return built; }
-    return `${built} ${l10n.t('Not built, because it is waiting on you or another agent: {0}.', parked.join(', '))}`;
+/** the title of the story directly above a drop, undefined at the top of the board */
+export function storyAboveDrop(board: Pick<ActivityBoardLines, 'story_ids' | 'story_titles'>, after: number): string | undefined {
+    return after <= 0 ? undefined : (board.story_titles[after - 1] ?? board.story_ids[after - 1]);
+}
+
+/** what the confirmation asks, naming the story the line will include in the next build, or the top of the board; the title is text, never markup */
+export function buildConfirmMessage(title: string | undefined): string {
+    return title === undefined
+        ? l10n.t('Move the build target line to the top of the board, so that nothing is in the next build?')
+        : l10n.t('Move the build target line to include {0} in the next build?', title);
+}
+
+/** what the board says once the line is drawn in its new place */
+export function buildMovedMessage(title: string | undefined): string {
+    return title === undefined
+        ? l10n.t('The build target line is at the top of the board, so nothing is in the next build.')
+        : l10n.t('The build target line has been moved to include {0} in the next build.', title);
+}
+
+/** the label a spinner beside the line carries while a confirmed move has not yet been drawn */
+export function buildMovingLabel(): string {
+    return l10n.t('Moving the build target line');
 }
 
 /** the notice for a move the host could not make */
 export function boardLineFailureMessage(code: string): string {
     switch (code) {
         case 'moved_unsaved': return l10n.t('Moved, but the board has other unsaved edits, so it is not saved yet.');
-        case 'above_floor': return l10n.t('The build line cannot go above the ship line or a story in flight.');
+        case 'above_floor': return l10n.t('The build target line cannot go above the ship line or a story in flight.');
         case 'unknown_board': return l10n.t('This board is no longer listed.');
-        default: return l10n.t('The build line could not be moved.');
+        default: return l10n.t('The build target line could not be moved.');
     }
 }

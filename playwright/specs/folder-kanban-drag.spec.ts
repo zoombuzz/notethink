@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { injectMultipleDocsFromFixtures, selectFolderMode } from '../helpers/inject-multi-docs';
 import { sendCommand } from '../helpers/send-command';
+import { chooseLinetagsDragReorder, dragChangesOf, findEditText, findStoryMove } from '../helpers/drag-reorder';
 import { getCapturedMessages, clearCapturedMessages } from '../helpers/capture-messages';
 
 const WORKSPACE_ROOT = '/mnt/workspace/in_development';
@@ -77,7 +78,9 @@ test.describe('Folder-mode kanban drag and drop', () => {
         await page.waitForSelector('[data-testid="NoteRenderer"]', { state: 'attached' });
     });
 
-    test('cross-column drag in folder mode targets only the source file', async ({ page }) => {
+    for (const mode of ['fileOrder', 'linetags'] as const) {
+    test(`cross-column drag in folder mode under ${mode} targets only the source file`, async ({ page }) => {
+        if (mode === 'linetags') { await chooseLinetagsDragReorder(page); }
         await setupFolderKanban(page);
 
         // row is the draggable; filtered by origin pill. doing->right->done per default order [doing,done,backlog]
@@ -93,24 +96,28 @@ test.describe('Folder-mode kanban drag and drop', () => {
         await keyboardDrag(page, alpha_handle, 'right', 1);
 
         const messages = await getCapturedMessages(page);
-        const edit_msg = messages.find((m: { type?: string }) => m.type === 'editText');
+        const edit_msg = mode === 'fileOrder' ? findStoryMove(messages) : findEditText(messages);
         expect(edit_msg).toBeDefined();
+        expect(mode === 'fileOrder' ? findEditText(messages) : findStoryMove(messages)).toBeUndefined();
 
-        const changes_by_doc = (edit_msg as { changes_by_doc?: Record<string, unknown[]> }).changes_by_doc;
-        const doc_path_field = (edit_msg as { docPath?: string }).docPath;
-        const changes_field = (edit_msg as { changes?: Array<{ from: number; to?: number; insert: string }> }).changes;
+        const changes_by_doc = edit_msg!.changes_by_doc;
+        const doc_path_field = edit_msg!.docPath;
 
-        // the edit must target only PATH_A, via docPath or changes_by_doc keys; PATH_B must not appear anywhere
+        // the write must target only PATH_A, via docPath or changes_by_doc keys; PATH_B must not appear anywhere
         let observed_changes: Array<{ from: number; to?: number; insert: string }> = [];
         if (changes_by_doc) {
             const keys = Object.keys(changes_by_doc);
             expect(keys).toContain(PATH_A);
             expect(keys).not.toContain(PATH_B);
-            observed_changes = (changes_by_doc[PATH_A] || []) as Array<{ from: number; to?: number; insert: string }>;
+            observed_changes = changes_by_doc[PATH_A] || [];
         } else {
             expect(doc_path_field).toBe(PATH_A);
-            expect(changes_field).toBeDefined();
-            observed_changes = changes_field!;
+            observed_changes = dragChangesOf(edit_msg!);
+            expect(observed_changes.length).toBeGreaterThan(0);
+        }
+        // a story move names only stories of its own file, and the hash it was drawn from is that file's alone
+        if (mode === 'fileOrder') {
+            expect(Object.keys(edit_msg!.doc_hashes ?? {})).toEqual([PATH_A]);
         }
 
         // confirms the status swap happened, since dropping in the source column would otherwise pass silently
@@ -121,6 +128,7 @@ test.describe('Folder-mode kanban drag and drop', () => {
         const reveal_msg = messages.find((m: { type?: string }) => m.type === 'revealRange' || m.type === 'selectRange');
         expect(reveal_msg).toBeUndefined();
     });
+    }
 
     /**
      * Two contracts: (a) dragging within a multi-file column whose cards are all unweighted mints no
@@ -132,8 +140,9 @@ test.describe('Folder-mode kanban drag and drop', () => {
      * injecting a fixture whose text already carries the weight, exactly what the extension would deliver
      * after applying an editText and re-emitting sendDoc.
      */
-    test('multi-file column interleave: a drag into an all-unweighted column mints no weight, and an unrelated parse update preserves interleaved order', async ({ page }) => {
-        // sets up the folder board, then exercises (a) then (b) in sequence
+    test('under line tags only, multi-file column interleave: a drag into an all-unweighted column mints no weight, and an unrelated parse update preserves interleaved order', async ({ page }) => {
+        // weights order cards only under the line tags choice, which is what this contract is about
+        await chooseLinetagsDragReorder(page);
         await setupFolderKanban(page);
 
         // ---- part (a): a drag into an all-unweighted column mints no weight ----
@@ -269,7 +278,33 @@ test.describe('Folder-mode kanban drag and drop', () => {
      * origin.doc_path, so dragEndHandler should pick the single-doc fast path and emit the legacy
      * `{type:'editText', changes, docPath}` shape with no `changes_by_doc`.
      */
-    test('single-file kanban drag still emits the legacy single-doc shape (regression guard)', async ({ page }) => {
+    test('under file order a single-file kanban drag posts one story move for that file, with no multi-file shape', async ({ page }) => {
+        await injectMultipleDocsFromFixtures(page, [
+            { fixture: 'kanban-folder-a.md', doc_path: PATH_A, relative_path: 'alpha/docstech/board.md' },
+        ], { workspace_root: WORKSPACE_ROOT });
+        await selectFolderMode(page);
+        await page.waitForSelector('[data-folder-mode="true"]');
+        await sendCommand(page, 'setViewType', { viewType: 'kanban' });
+        await page.waitForSelector('[role="columnheader"]', { timeout: 5000 });
+
+        const doing = page.locator('[role="region"][aria-label="doing"]');
+        const alpha_handle = doing.locator('[data-rfd-drag-handle-draggable-id]').first();
+        await expect(alpha_handle).toBeVisible({ timeout: 5000 });
+
+        await clearCapturedMessages(page);
+        await keyboardDrag(page, alpha_handle, 'right', 1);
+
+        const messages = await getCapturedMessages(page);
+        const move = findStoryMove(messages);
+        expect(move).toBeDefined();
+        expect(findEditText(messages)).toBeUndefined();
+        expect(move!.changes_by_doc).toBeUndefined();
+        expect(move!.docPath).toBe(PATH_A);
+        expect(move!.group_changed).toBe(true);
+        expect(dragChangesOf(move!).some((c) => c.insert === 'done')).toBe(true);
+    });
+
+    test('under line tags only, a single-file kanban drag still emits the legacy single-doc shape (regression guard)', async ({ page }) => {
         // one doc in folder mode still hits the single-doc fast path
         await injectMultipleDocsFromFixtures(page, [
             { fixture: 'kanban-folder-a.md', doc_path: PATH_A, relative_path: 'alpha/docstech/board.md' },
@@ -284,6 +319,7 @@ test.describe('Folder-mode kanban drag and drop', () => {
         const alpha_handle = doing.locator('[data-rfd-drag-handle-draggable-id]').first();
         await expect(alpha_handle).toBeVisible({ timeout: 5000 });
 
+        await chooseLinetagsDragReorder(page);
         await clearCapturedMessages(page);
         await keyboardDrag(page, alpha_handle, 'right', 1);
 

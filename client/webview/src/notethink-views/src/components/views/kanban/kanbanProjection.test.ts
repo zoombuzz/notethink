@@ -1,4 +1,5 @@
 import { applyKanbanMove, projectionSatisfied } from './kanbanProjection';
+import { notesInKanbanColumn } from '../../../lib/noteops';
 import type { NoteProps, LineTag } from '../../../types/NoteProps';
 import type { KanbanMove } from './kanbanProjection';
 
@@ -300,5 +301,34 @@ describe('applyKanbanMove / projectionSatisfied with a non-status group_field', 
         expect(projectionSatisfied([sam], move)).toBe(true);
         const alex = withField(makeNote({ seq: 1, stable_id: 'a' }), 'assignee', 'alex');
         expect(projectionSatisfied([alex], move)).toBe(false);
+    });
+});
+
+describe('file order projection', () => {
+    const FILE_ORDER = { drag_reorder: 'fileOrder' as const };
+
+    it('seats the dragged card at the drop without writing an ordering weight, and ignores weights already there', () => {
+        const heavy = withWeight(withStatus(makeNote({ seq: 5, stable_id: 'e' }), 'doing'), 1);
+        const notes = [NOTE_B, NOTE_C, heavy];
+        const move: KanbanMove = { dragged_stable_id: 'b', destination_column_value: 'doing', destination_index: 2, ...FILE_ORDER };
+        const projected = applyKanbanMove(notes, move);
+        const clone = projected.find(note => note.stable_id === 'b')!;
+        expect(clone.linetags?.nt_kanban_ordering_weight).toBeUndefined();
+        expect(clone.linetags?.nt_kanban_projected_rank).toBeDefined();
+        expect(notesInKanbanColumn(projected, 'doing', 'status', 'fileOrder').map(note => note.stable_id)).toEqual(['c', 'e', 'b']);
+    });
+
+    it('is met once the dragged card lies between the same-file cards the drop sat between, and not before', () => {
+        const move: KanbanMove = { dragged_stable_id: 'b', destination_column_value: 'doing', destination_index: 1, anchor_above_id: 'c', ...FILE_ORDER };
+        // b (offset 200) is above c (offset 300): not yet below it
+        expect(projectionSatisfied([NOTE_B, NOTE_C], move)).toBe(false);
+        const moved_b = { ...NOTE_B, position: { ...NOTE_B.position, start: { offset: 400, line: 20 } } };
+        expect(projectionSatisfied([moved_b, NOTE_C], move)).toBe(true);
+    });
+
+    it('is met once the dragged card has the dropped group', () => {
+        const move: KanbanMove = { dragged_stable_id: 'a', destination_column_value: 'doing', destination_index: 0, ...FILE_ORDER };
+        expect(projectionSatisfied([NOTE_A, NOTE_B], move)).toBe(false);
+        expect(projectionSatisfied([withStatus(NOTE_A, 'doing'), NOTE_B], move)).toBe(true);
     });
 });

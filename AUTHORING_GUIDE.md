@@ -9,7 +9,7 @@ For coding standards (TypeScript, React, file naming), see
 [CODING_STANDARDS.md](./CODING_STANDARDS.md). For agent-facing project
 guidance, see [AGENTS.md](./AGENTS.md).
 
-**This guide is versioned. Current version: `1.4.0`.** See
+**This guide is versioned. Current version: `1.5.0`.** See
 [Versioning](#versioning) for what patch / minor / major changes mean and how a
 file can pin itself to an older version.
 
@@ -19,7 +19,10 @@ file can pin itself to an older version.
 
 The grammar this guide describes is versioned with [semantic
 versioning](https://semver.org/) - `MAJOR.MINOR.PATCH`. The current version is
-**`1.4.0`**. `1.4.0` added [divider lines](#divider-lines) and their optional
+**`1.5.0`**. `1.5.0` added the `nt_divider=batch` value, the `___`, `===` and
+`--- -` divider markers that set a line's stroke, and the folded drawing of a
+story's sections (backward-compatible - files that don't use them are
+unaffected); `1.4.0` added [divider lines](#divider-lines) and their optional
 `nt_divider` linetag, and settled that a story's id is the slug of its title
 (backward-compatible - files that don't use them are unaffected);
 `1.3.0` added the optional `nt_card` card-type linetag
@@ -56,7 +59,7 @@ keep a file on the old behaviour by pinning it on the file root (`#`):
 
 `nt_authoring_version` accepts `MAJOR` or `MAJOR.MINOR` (e.g. `1` or `1.2`).
 It is **reserved and documented now for forward-compatibility** - only versions
-`1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, and `1.4.0` exist today (no major bump yet), so the flag
+`1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, and `1.5.0` exist today (no major bump yet), so the flag
 currently has no effect. It exists so that files authored today keep working unchanged the day
 a `2.0.0` ships.
 
@@ -105,7 +108,7 @@ That's enough to get going. The rest of this document explains the rules in deta
 | `#` | File title - exactly one per file | `# Todo`, `# Done` |
 | `##` | Epic - an optional grouping above stories | `## New Relic integration` |
 | `###` | Story - the unit that becomes a Kanban card | `### Add APM agent` |
-| `####`+ | Sub-sections inside a story | `#### Manual steps` |
+| `####`+ | Sub-sections inside a story, drawn folded under the story's description | `#### Manual steps` |
 
 You may skip `##` entirely - most projects don't use epics.
 
@@ -300,7 +303,7 @@ renders.
 | `nt_breadcrumb_last` | The breadcrumb segment this file opens scoped to while in **auto** - a folder name (narrows folder-mode aggregation to that subfolder, implying folder mode) or an epic/story headline (scopes the note hierarchy). Seeds the initial position; navigate away freely. Set on the file root (`#`). `nt_`-only |
 | `nt_level` | Render level (advanced; usually leave unset). Legacy `ng_level` is still accepted on read |
 | `order` | Which end of the file holds the **newest** stories: `newest-at-top` (default) or `newest-at-bottom`. Read off the file root (`#`) only. Tells Folder mode which end to keep when the per-file note cap truncates the file - see [Per-file note cap](#per-file-note-cap-and-the-order-linetag) |
-| `nt_authoring_version` | Pin this file to an older Authoring Guide version (`MAJOR` or `MAJOR.MINOR`, e.g. `1` or `1.2`) instead of the latest. Set on the file root (`#`). Reserved for forward-compatibility - only `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, and `1.4.0` exist today (no major bump), so it has no effect yet. See [Versioning](#versioning) |
+| `nt_authoring_version` | Pin this file to an older Authoring Guide version (`MAJOR` or `MAJOR.MINOR`, e.g. `1` or `1.2`) instead of the latest. Set on the file root (`#`). Reserved for forward-compatibility - only `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, and `1.5.0` exist today (no major bump), so it has no effect yet. See [Versioning](#versioning) |
 
 #### The Line view and grouping
 
@@ -342,6 +345,24 @@ you **drag a card between groups to rewrite that attribute** - drop a card in th
 `bob` group and its `assignee` becomes `bob`. Grouping by `nt_first_level_folder`
 is **read-only**: dragging a card between folder groups is disabled, because it
 would mean moving the file on disk.
+
+**What a drop writes: the Drag reorder setting.** By default (`Updates file order`,
+`notethink.settings.view.specific.kanban.dragReorder` set to `fileOrder`) a drop
+moves the story's own text in its file, and a card dropped into another group also
+has that group's linetag written, in one edit, so one undo puts both back. A
+story is its `###` heading to the next `###`, `##` or `#` heading or divider line,
+`####` sections and fenced code included, and its text moves byte for byte with
+exactly two blank lines where it leaves and where it joins. The story goes right
+after the nearest card of its own file above the drop, else right before the
+nearest below it; a story may move into another epic's `##` section, and a drop
+that leaves a story where it already sits among its own file's cards changes
+nothing. Cards show in file order, and any `nt_kanban_ordering_weight` already in
+the file is neither read nor removed. A dividing line in the gap keeps a card that
+stays in its group on the side it came from, so it crosses the line only when
+dropped past the card beyond it. The move is refused, with a notice and no change,
+when the file changed since the board was drawn. Set the choice to `linetags`
+(`Updates line tags only`) to keep the file's order alone and write an
+`nt_kanban_ordering_weight` linetag instead.
 
 **Ordering the groups with `nt_group_order`.** `nt_group_order` (optional) sets
 the order the groups appear in on the grouped axis, following the same idea as
@@ -416,7 +437,7 @@ You should never write these by hand. NoteThink computes them.
 | Key | Purpose |
 |---|---|
 | `id` | Optional short identifier for an epic (`##` heading), or a tie-breaker between two stories in one file whose titles give the same slug - see [Stable ids](#stable-ids-the-title-slug) |
-| `nt_kanban_ordering_weight` | Per-card position weight written by the Kanban view when you drag cards to reorder them. Internal - never write it by hand |
+| `nt_kanban_ordering_weight` | Per-card position weight written by the Kanban view when you drag cards to reorder them under the `Updates line tags only` Drag reorder setting; the default moves the story's text instead and ignores the weight. Internal - never write it by hand |
 
 `id` is the one exception: you set it on a `##` epic heading to give it a short
 reference, or on a story only to tell it apart from a same-titled story in the
@@ -426,12 +447,13 @@ same file.
 
 | Key | Effect |
 |---|---|
-| `nt_divider` | Marks a [divider line](#divider-lines) as a special one, and may be set on any divider. `build-target` is its one value: the line a coordinator reads as the end of what it builds |
+| `nt_divider` | Marks a [divider line](#divider-lines) as a special one, and may be set on any divider. `build-target` is the line a coordinator reads as the end of what it builds, and `batch` is the line that says which stories are being built now |
 
 ### Divider lines
 
 A **divider line** is one plain Markdown line between two stories, written
-`--- label ---`, optionally followed by a linetag block:
+`--- label ---`, `___ label ___`, `=== label ===` or `--- - label ---`,
+optionally followed by a linetag block:
 
 ```markdown
 ### First story
@@ -456,16 +478,43 @@ A **divider line** is one plain Markdown line between two stories, written
   of it, by their place in the file. A board grouped by status or another key
   draws it in every group that holds cards from both sides of it, wherever the
   story above it sits. A group whose cards all sit below it draws it first, and
-  one whose cards all sit above it draws it last, as the build line does.
-  A group sorted away from file order draws none. The **build target line** is
-  drawn apart from the others, as a double rule, so it is never mistaken for the
-  build line a coordinator draws.
-- Dragging a card never moves a divider: a drag changes ordering weights and
-  statuses, not the text between stories. A card dropped into the gap a divider
+  one whose cards all sit above it draws it last, as the ship line does.
+  A group sorted away from file order draws none.
+- The **opening marker sets the stroke**: `---` and `___` draw a single line,
+  `===` a double line, and `--- -` a dashed line, which closes with `---`,
+  `- ---` or `--- -`. The label never includes the marker's characters.
+- Ordinary dividers are grey. The **build target line**, the **batch line** and
+  the ship line (the dashed `ready to push` rule above the stories ready to
+  push) take the highlight colour a highlighted story is drawn in.
+- Dragging a card never moves a divider: a drag moves the story's own text (or
+  writes ordering weights, under `Updates line tags only`) and changes statuses,
+  never the divider line (only the build target line's own drag moves its text). A card dropped into the gap a divider
   is drawn in is shown on whichever side of it the card's place in the file puts it.
 - Any label is a divider. `build target` (in any case), or the linetag
   `nt_divider=build-target`, makes it the build target line, which means a
-  coordinator builds every story above it and nothing below it.
+  coordinator builds every story above it and nothing below it (the lowest
+  one counts when a board has several).
+- The build target line is the one divider the viewer moves: drag it, or use
+  the arrow keys, Home and End, and confirm; the confirmation names the story the
+  line will include in the next build, and a spinner shows until the line is drawn
+  in its new place. The move rewrites only the line's
+  own text, to just below the story above the drop with two blank lines
+  either side, and tags no story.
+- The **top line**: a board whose file has no build target line draws one,
+  labelled `build target`, before its first story in each group that shows only
+  that board's stories, as a reminder that nothing is building for the project.
+  It is not in the file. Drag it, or use the keys, to a gap and confirm, and
+  `--- build target --- [](?nt_divider=build-target)` is written there with two
+  blank lines either side; from then on only the written line is drawn. A board
+  sorted away from file order draws the top line but cannot move it.
+- Where the build target line (written or top) and the ready to push line fall in
+  the same gap they are drawn as **one line**, `<label> & ready to push`, in the
+  build target line's own stroke. It moves as the build target line alone: the
+  ready to push line stays where it was and is drawn by itself once they part.
+- The **batch line**, `--- batch --- [](?nt_divider=batch)` (the label `batch` in
+  any case works too), is written only while a batch is handed to a coordinator.
+  The stories above it are the batch being built now. It is drawn in the
+  highlight colour in its own stroke, and is not draggable.
 - Linetags on the line parse as they do on a heading.
 
 ---

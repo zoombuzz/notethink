@@ -1,4 +1,5 @@
-import { bodyClipHeight } from "./useMarkdownNoteOverflow";
+import { renderHook } from "@testing-library/react";
+import { bodyClipHeight, useMarkdownNoteOverflow } from "./useMarkdownNoteOverflow";
 
 /*
  * The clip a card's body takes to land on a target height. jsdom lays nothing out, so each box below is the
@@ -68,5 +69,46 @@ describe('bodyClipHeight', () => {
         const body = buildCard(300, 240, { boxSizing: 'border-box' });
         Object.defineProperty(body, 'offsetWidth', { value: 210, configurable: true });
         expect(bodyClipHeight(body)).toBe(210);
+    });
+});
+
+describe('useMarkdownNoteOverflow re-measures when a folded item opens or closes', () => {
+
+    beforeEach(() => {
+        (global as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe(): void {} disconnect(): void {} };
+    });
+    afterEach(() => { document.body.innerHTML = ''; });
+
+    /*
+     * A body clipped at its max-height does not resize when a nested list opens inside it, so no resize event
+     * says the content grew. The layout key is what tells the hook to measure again.
+     */
+    it('reports overflow once the content grows under the same box, because the layout key changed', () => {
+        const body = document.createElement('div');
+        document.body.appendChild(body);
+        Object.defineProperty(body, 'offsetWidth', { value: 200, configurable: true });
+        let content_height = 100;
+        Object.defineProperty(body, 'scrollHeight', { get: () => content_height, configurable: true });
+        const ref = { current: body };
+        const { result, rerender } = renderHook(({ key }) => useMarkdownNoteOverflow(ref, true, undefined, undefined, key), { initialProps: { key: 'closed' } });
+        expect(result.current.overflows).toBe(false);
+        content_height = 400;
+        // nothing about the box changed, so the same key leaves the reading alone
+        rerender({ key: 'closed' });
+        expect(result.current.overflows).toBe(false);
+        rerender({ key: 'open' });
+        expect(result.current.overflows).toBe(true);
+        expect(result.current.max_height).toBe(200);
+        content_height = 100;
+        rerender({ key: 'closed again' });
+        expect(result.current.overflows).toBe(false);
+    });
+
+    it('reports no overflow for a note that is not top level', () => {
+        const body = document.createElement('div');
+        document.body.appendChild(body);
+        const ref = { current: body };
+        const { result } = renderHook(() => useMarkdownNoteOverflow(ref, false));
+        expect(result.current).toEqual({ overflows: false, max_height: 0 });
     });
 });

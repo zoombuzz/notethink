@@ -1,13 +1,13 @@
 import Debug from 'debug';
 import { useRef, type RefObject } from "react";
 import type { DragStart, DropResult, ResponderProvided } from '@hello-pangea/dnd';
-import { kanbanDraggableId, notesInKanbanColumn } from "../../lib/noteops";
+import { DRAG_REORDER_DEFAULT, kanbanDraggableId, notesInKanbanColumn, type DragReorder } from "../../lib/noteops";
 import type { Axis } from "../../lib/axisops";
 import { useFlipGate } from "../../lib/animation/useFlipGate";
 import { useFlipTransition } from "../../lib/animation/useFlipTransition";
 import { settleFlipAnimations } from "../../lib/animation/settleFlipAnimations";
 import type { ViewProps } from "../../types/ViewProps";
-import { buildKanbanDragEndPayload } from "./kanban/kanbanDragEndPayload";
+import { buildKanbanDragEndPayload, fileOrderNeighbours } from "./kanban/kanbanDragEndPayload";
 import type { KanbanColumnDescriptor } from "./kanban/useKanbanColumns";
 import type { KanbanMove } from "./kanban/kanbanProjection";
 import view_specific_styles from "../ViewRenderer.module.scss";
@@ -33,6 +33,7 @@ const FLIP_CLASS_NAMES = {
  * - apply_optimistic_move: seeds the client-side projection so the dropped card does not snap back
  * - axis / group_field / drag_disabled: the group axis, its field to write, and whether the axis is read-only (no drops)
  * - animate_enabled: the kanban animate-transitions setting
+ * - drag_reorder: what a drop writes, the story's own text moving in its file or ordering linetags only
  * - view: the owning ViewProps (notes, in-scope notes, post-message handler)
  */
 export interface UseLineViewDragParams {
@@ -44,6 +45,7 @@ export interface UseLineViewDragParams {
     group_field: string;
     drag_disabled: boolean;
     animate_enabled: boolean;
+    drag_reorder?: DragReorder;
     view: ViewProps;
 }
 
@@ -84,6 +86,7 @@ export interface LineViewDragApi {
  */
 export function useLineViewDrag(params: UseLineViewDragParams): LineViewDragApi {
     const { is_projecting, columns, visible_columns, apply_optimistic_move, axis, group_field, drag_disabled, animate_enabled, view } = params;
+    const drag_reorder: DragReorder = params.drag_reorder ?? DRAG_REORDER_DEFAULT;
     const drag_active = useRef(false);
     const content_ref = useRef<HTMLDivElement>(null);
     // marks a layout change as the user's own drag rather than a passive external edit
@@ -113,22 +116,28 @@ export function useLineViewDrag(params: UseLineViewDragParams): LineViewDragApi 
         if (dragged_note.locked) { return; }
         if (!view.handlers?.postMessage) { return; }
         // reorders from the authoritative notes, on the same basis the projection uses, so the two stay in lockstep
-        const real_destination_children = notesInKanbanColumn(view.notes_within_parent_context || [], destination_column.value, axis);
-        const payload = buildKanbanDragEndPayload({
+        const real_destination_children = notesInKanbanColumn(view.notes_within_parent_context || [], destination_column.value, axis, drag_reorder);
+        const payload_input = {
             dragged_note,
             destination_column_value: destination_column.value,
             destination_column_children: real_destination_children,
             destination_column_position: result.destination?.index || 0,
             group_field,
-        });
+            drag_reorder,
+        };
+        const payload = buildKanbanDragEndPayload(payload_input);
         if (payload === null) { return; }
         view.handlers.postMessage(payload);
         if (dragged_note.stable_id) {
+            const neighbours = drag_reorder === 'fileOrder' ? fileOrderNeighbours(payload_input) : undefined;
             apply_optimistic_move({
                 dragged_stable_id: dragged_note.stable_id,
                 destination_column_value: destination_column.value,
                 destination_index: result.destination?.index ?? 0,
                 group_field,
+                drag_reorder,
+                anchor_above_id: neighbours?.above?.stable_id,
+                anchor_below_id: neighbours?.below?.stable_id,
             });
         }
     };

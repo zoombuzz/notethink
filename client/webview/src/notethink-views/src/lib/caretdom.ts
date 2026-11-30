@@ -10,6 +10,40 @@ export interface CaretRect {
     height: number;
 }
 
+/** the event a note raises to say the caret's line is gone from view, which the view catches to drop the caret */
+export const CARET_DISMISS_EVENT = 'notethink-dismiss-caret';
+
+/** Asks the view holding an element to drop its virtual caret; a no-op for a detached or missing element. */
+export function dispatchCaretDismiss(from: Element | null | undefined): void {
+    from?.dispatchEvent(new CustomEvent(CARET_DISMISS_EVENT, { bubbles: true }));
+}
+
+/**
+ * Whether a caret at a viewport rect sits where its text cannot be seen: the element sits in a `hidden` fold, or a clipping ancestor (overflow hidden with a max-height, as a card's clipped body) hides the rect.
+ * Only that clipping counts, so scrolling the page never makes a caret hidden.
+ */
+export function isCaretClipped(element: HTMLElement, rect: CaretRect): boolean {
+    if (element.closest('[hidden]')) { return true; }
+    const view = element.ownerDocument.defaultView;
+    for (let parent = element.parentElement; parent && parent !== element.ownerDocument.body; parent = parent.parentElement) {
+        if (parent.style.maxHeight === '' || !view) { continue; }
+        const computed = view.getComputedStyle(parent);
+        const overflow = computed.overflowY || computed.overflow;
+        if (overflow !== 'hidden' && overflow !== 'clip') { continue; }
+        const box = parent.getBoundingClientRect();
+        if (rect.top + rect.height <= box.top || rect.top >= box.bottom) { return true; }
+    }
+    return false;
+}
+
+/** the event the background-click clear raises so every view level holds the editor's caret off the focus */
+export const CLEAR_HOLD_EVENT = 'notethink-clear-hold';
+
+/** Asks the views around an element to hold the editor caret off their focus, as the clear gesture does. */
+export function dispatchClearHold(from: Element | null | undefined): void {
+    from?.dispatchEvent(new CustomEvent(CLEAR_HOLD_EVENT, { bubbles: true }));
+}
+
 function textNodesOf(container: Node): Text[] {
     const nodes: Text[] = [];
     const walker = container.ownerDocument!.createTreeWalker(container, NodeFilter.SHOW_TEXT);

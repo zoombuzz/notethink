@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { injectDocsFromFixture } from '../helpers/inject-docs';
 import { simulateSelectionChanged } from '../helpers/simulate-selection';
+import { dragChangesOf, findStoryMove } from '../helpers/drag-reorder';
 import { getCapturedMessages, clearCapturedMessages } from '../helpers/capture-messages';
 
 /*
@@ -126,11 +127,11 @@ test.describe('Kanban drag survives a passive mid-flight update - no abort, no f
         await expect(done_column.getByRole('heading', { name: 'Task B' })).toBeVisible({ timeout: 3000 });
         expect(await doing_column.getByRole('heading', { name: 'Task B' }).count()).toBe(0);
 
-        // and an editText that rewrites the status to the destination column value was posted
+        // and a story move that rewrites the status to the destination column value was posted
         const messages = await getCapturedMessages(page);
-        const edit_msg = messages.find((m) => m.type === 'editText');
-        expect(edit_msg, 'the completed drag produced no editText - the drop did not land').toBeDefined();
-        const changes = edit_msg!.changes as Array<{ from: number; to?: number; insert: string }>;
+        const move_msg = findStoryMove(messages);
+        expect(move_msg, 'the completed drag produced no storyMove - the drop did not land').toBeDefined();
+        const changes = dragChangesOf(move_msg!);
         expect(changes.some((c) => c.insert === 'done'), 'the drop did not rewrite the status to the destination column').toBe(true);
 
         // no card is stranded under a residual transform once the drop settles

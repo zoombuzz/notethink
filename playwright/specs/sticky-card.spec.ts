@@ -228,7 +228,9 @@ test.describe('Default card type as a Kanban view setting', () => {
         const drawer = page.getByTestId('settings-drawer-grid');
         const row_keys = await drawer.locator('[data-testid^="setting-row-"]').evaluateAll(rows => rows.map(row => row.getAttribute('data-testid')));
         const default_row = row_keys.indexOf('setting-row-defaultCardType');
-        expect(default_row).toBe(row_keys.indexOf('setting-row-animateTransitions') + 1);
+        // the Kanban rows run animateTransitions, dragReorder, then the default card type
+        expect(default_row).toBe(row_keys.indexOf('setting-row-dragReorder') + 1);
+        expect(row_keys.indexOf('setting-row-dragReorder')).toBe(row_keys.indexOf('setting-row-animateTransitions') + 1);
         expect(default_row).toBeLessThan(row_keys.indexOf('setting-row-orientation'));
         await expect(drawer.getByTestId('setting-pill-defaultCardType')).toHaveText('Kanban');
 

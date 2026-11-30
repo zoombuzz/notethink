@@ -32,7 +32,7 @@ export default function MarkdownNoteBody(props: MarkdownNoteBodyProps): ReactEle
         : undefined;
     return (
         <div style={{ position: 'relative' }}>
-            <div className={view_specific_styles.body}
+            <div className={should_clip && !at_bottom ? `${view_specific_styles.body} ${view_specific_styles.abridgeBody}` : view_specific_styles.body}
                  ref={body_ref}
                  onClick={createNoteClickHandler(note, bodyClickPosition(note))}
                  style={clip_style}

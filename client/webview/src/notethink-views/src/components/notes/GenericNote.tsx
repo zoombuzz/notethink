@@ -3,6 +3,8 @@ import { DEFAULT_CARD_TYPE, cardComponentFor, cardRegistryWithViewSettings, reso
 import { genericNoteAreEqual } from "./genericNoteEquality";
 import type { NoteProps } from "../../types/NoteProps";
 import GenericNoteWrapper from "../../components/notes/GenericNoteWrapper";
+import StorySection from "./StorySection";
+import { isStorySection } from "../../lib/noteops";
 
 // dynamic import() enables React.lazy per-note-type code-splitting; static imports would bloat the initial bundle
 const CodeNote = lazy(() => import('./CodeNote'));
@@ -72,6 +74,8 @@ export default React.memo(function GenericNote(props: NoteProps) {
                     return <CodeNote {...enriched_props} />;
             }
     }
+    // a section of a story folds under a chevron instead of drawing a nested card, whatever the card type
+    if (isStorySection(props) && props.seq !== props.display_options?.parent_context_seq) { return <StorySection {...enriched_props} />; }
     // the view's own container note always gets the full card; the choice below is only about notes inside it
     const is_view_container = props.seq === props.display_options?.parent_context_seq;
     const card_type = is_view_container

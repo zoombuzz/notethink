@@ -4,6 +4,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
 import VirtualCaret from './VirtualCaret';
+import { CARET_DISMISS_EVENT } from '../../../lib/caretdom';
 import { convertMdastToNoteHierarchy } from '../../../lib/convertMdastToNoteHierarchy';
 import { flattenAllNotes } from '../../../lib/noteops';
 import type { NoteProps } from '../../../types/NoteProps';
@@ -30,7 +31,10 @@ function Headline(props: { note: NoteProps; title?: React.ReactNode }): React.Re
     );
 }
 
-function setup(overrides: Partial<ViewProps> = {}, typing = false, text = TEXT, title?: React.ReactNode): { post: jest.Mock; rerender: (notes: NoteProps[], extra?: Partial<ViewProps>) => void; heading: () => NoteProps } {
+// the caret view props the host passes down: the editor highlights the caret's story unless a test says otherwise
+interface CaretControls { hidden?: boolean; dismissals?: number; unfocused?: boolean; clip?: 'overflow' | 'fold' }
+
+function setup(overrides: Partial<ViewProps> = {}, typing = false, text = TEXT, title?: React.ReactNode, controls: { current: CaretControls } = { current: {} }): { post: jest.Mock; rerender: (notes: NoteProps[], extra?: Partial<ViewProps>) => void; heading: () => NoteProps } {
     const post = jest.fn();
     const handlers = { postMessage: post } as unknown as ViewApi;
     const scope_ref = { current: null };
@@ -38,8 +42,17 @@ function setup(overrides: Partial<ViewProps> = {}, typing = false, text = TEXT, 
     const heading = (): NoteProps => notes.find(note => note.type === 'heading')!;
     const view = (current: NoteProps[], extra: Partial<ViewProps> = {}): React.ReactElement => (
         <>
-            <Headline note={current.find(note => note.type === 'heading')!} title={title} />
-            <VirtualCaret view_props={{ notes: current, doc_path: DOC_PATH, ...overrides, ...extra } as ViewProps} handlers={handlers} scope_ref={scope_ref} typing={typing} />
+            {controls.current.clip === 'overflow' && <div data-testid="clip" style={{ overflow: 'hidden', maxHeight: '100px' }}><Headline note={current.find(note => note.type === 'heading')!} title={title} /></div>}
+            {controls.current.clip === 'fold' && <div hidden><Headline note={current.find(note => note.type === 'heading')!} title={title} /></div>}
+            {!controls.current.clip && <Headline note={current.find(note => note.type === 'heading')!} title={title} />}
+            <VirtualCaret
+                view_props={{ notes: current, doc_path: DOC_PATH, display_options: controls.current.unfocused ? {} : { focus_source: 'editor', focused_seqs: [current.find(note => note.type === 'heading')!.seq] }, ...overrides, ...extra } as ViewProps}
+                handlers={handlers}
+                scope_ref={scope_ref}
+                typing={typing}
+                hidden={controls.current.hidden ?? false}
+                dismissals={controls.current.dismissals ?? 0}
+            />
         </>
     );
     const rendered = render(view(notes));
@@ -180,5 +193,75 @@ describe('VirtualCaret typing prototype in a dev build', () => {
         post.mockClear();
         key('X');
         expect(post).not.toHaveBeenCalled();
+    });
+});
+
+describe('VirtualCaret dropped when its line is gone', () => {
+    const editor_at = (head: number): Partial<ViewProps> => ({ selection: { main: { head, anchor: head } } as ViewProps['selection'] });
+
+    it('draws nothing while the view holds the caret hidden, and again when the hold is lifted', () => {
+        const controls = { current: { hidden: true } as CaretControls };
+        const { rerender } = setup(editor_at(6), false, TEXT, undefined, controls);
+        expect(screen.queryByTestId('virtual-caret')).toBeNull();
+        controls.current = { hidden: false };
+        act(() => { rerender(parse(TEXT), editor_at(7)); });
+        expect(screen.getByTestId('virtual-caret')).toBeInTheDocument();
+    });
+
+    it('draws nothing for a story the view does not highlight', () => {
+        setup(editor_at(6), false, TEXT, undefined, { current: { unfocused: true } });
+        expect(screen.queryByTestId('virtual-caret')).toBeNull();
+    });
+
+    it('drops the caret when the highlight goes, and Show more style re-renders do not bring it back', () => {
+        const controls = { current: {} as CaretControls };
+        const { rerender } = setup(editor_at(6), false, TEXT, undefined, controls);
+        expect(screen.getByTestId('virtual-caret')).toBeInTheDocument();
+        controls.current = { unfocused: true };
+        act(() => { rerender(parse(TEXT), editor_at(6)); });
+        expect(screen.queryByTestId('virtual-caret')).toBeNull();
+        act(() => { rerender(parse(TEXT), editor_at(6)); });
+        expect(screen.queryByTestId('virtual-caret')).toBeNull();
+    });
+
+    it('drops a story that has left the scope of the view', () => {
+        const notes_scope = { nested: { parent_context: { seq: 99 } } } as unknown as Partial<ViewProps>;
+        setup({ ...editor_at(6), ...notes_scope });
+        expect(screen.queryByTestId('virtual-caret')).toBeNull();
+    });
+
+    describe('a caret whose text is clipped', () => {
+        afterEach(() => { jest.restoreAllMocks(); });
+
+        // the clip box spans 0 to 100px and every other element sits at the given top
+        function boxes(text_top: number): void {
+            jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+                const top = this.dataset.testid === 'clip' ? 0 : text_top;
+                const height = this.dataset.testid === 'clip' ? 100 : 20;
+                return { top, bottom: top + height, left: 0, right: 100, width: 100, height, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+            });
+        }
+        const editor_at = (head: number): Partial<ViewProps> => ({ selection: { main: { anchor: head, head } } } as unknown as Partial<ViewProps>);
+
+        it('is drawn while the text lies inside the clipping ancestor', () => {
+            boxes(40);
+            setup(editor_at(6), false, TEXT, undefined, { current: { clip: 'overflow' } });
+            expect(screen.getByTestId('virtual-caret')).toBeInTheDocument();
+        });
+
+        it('is dropped, and the view asked to drop it, when the text lies below the clipping ancestor', () => {
+            boxes(300);
+            const dismissed = jest.fn();
+            document.body.addEventListener(CARET_DISMISS_EVENT, dismissed);
+            setup(editor_at(6), false, TEXT, undefined, { current: { clip: 'overflow' } });
+            document.body.removeEventListener(CARET_DISMISS_EVENT, dismissed);
+            expect(screen.queryByTestId('virtual-caret')).toBeNull();
+            expect(dismissed).toHaveBeenCalled();
+        });
+
+        it('is dropped for text inside a closed fold', () => {
+            setup(editor_at(6), false, TEXT, undefined, { current: { clip: 'fold' } });
+            expect(screen.queryByTestId('virtual-caret')).toBeNull();
+        });
     });
 });

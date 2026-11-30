@@ -94,8 +94,9 @@ export const CASCADE_KEY_DEFAULTS = {
     lineBreadth: 220,
     groupDisplay: DEFAULT_GROUP_DISPLAY,
     groupOrder: 'custom',
-    cardRatio: 1.4,
+    cardRatio: 1,
     animateTransitions: true,
+    dragReorder: 'fileOrder',
     defaultCardType: 'card',
     clockMode: 'active',
     bodyDisplay: 'top',
@@ -118,6 +119,7 @@ const CASCADE_KEY_HOME: Record<CascadeKey, string> = {
     lineBreadth: 'line',
     cardRatio: 'kanban',
     animateTransitions: 'kanban',
+    dragReorder: 'kanban',
     defaultCardType: 'kanban',
     cardType: 'allcards',
     showLinetagsInHeadlines: 'allcards',
@@ -138,7 +140,7 @@ const VIEW_NODE_KEYS: Record<string, CascadeKey[]> = {
     document: ['scrollNoteIntoView'],
     grouped: ['scrollNoteIntoView', 'groupBy', 'groupDisplay', 'groupOrder'],
     line: ['scrollNoteIntoView', 'groupBy', 'groupDisplay', 'groupOrder', 'orientation', 'lineBreadth'],
-    kanban: ['scrollNoteIntoView', 'groupBy', 'groupDisplay', 'groupOrder', 'orientation', 'lineBreadth', 'cardRatio', 'animateTransitions', 'defaultCardType'],
+    kanban: ['scrollNoteIntoView', 'groupBy', 'groupDisplay', 'groupOrder', 'orientation', 'lineBreadth', 'cardRatio', 'animateTransitions', 'dragReorder', 'defaultCardType'],
 };
 
 // the card tree's equivalent of VIEW_NODE_KEYS; `allcards` is this tree's top, under `card.generic.*`
@@ -182,6 +184,7 @@ const CASCADE_KEY_SCHEMA: Record<CascadeKey, CascadeKeySchema> = {
     groupOrder: { type: 'string', enum: ['custom', 'newestFirst', 'newestLast', 'alphabetical', 'cardCount'] },
     cardRatio: { type: 'number', minimum: 0.5, maximum: 4 },
     animateTransitions: { type: 'boolean' },
+    dragReorder: { type: 'string', enum: ['fileOrder', 'linetags'] },
     defaultCardType: { type: 'string' },
     clockMode: { type: 'string', enum: ['span', 'active', 'sinceStart'] },
     bodyDisplay: { type: 'string', enum: ['top', 'nextTask'] },

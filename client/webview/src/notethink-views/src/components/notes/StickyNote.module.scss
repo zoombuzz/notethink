@@ -25,6 +25,7 @@
 
 .stickyNote {
   --nt-card-background: transparent;
+  --nt-card-fade-background: var(--vscode-editor-background);
   --nt-card-border-width: 0;
   --nt-card-shadow: none;
   --nt-card-shadow-hover: none;

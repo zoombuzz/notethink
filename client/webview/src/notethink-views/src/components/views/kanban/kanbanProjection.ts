@@ -1,5 +1,5 @@
 import Debug from "debug";
-import { kanbanColumnValue, notesInKanbanColumn } from "../../../lib/noteops";
+import { KANBAN_PROJECTED_RANK_KEY, kanbanColumnValue, noteSourceOffset, notesInKanbanColumn, type DragReorder } from "../../../lib/noteops";
 import { ABSENT_VALUE_BUCKET } from "../../../lib/axisops";
 import type { NoteProps, LineTag } from "../../../types/NoteProps";
 
@@ -12,20 +12,28 @@ const debug = Debug("nodejs:notethink-views:kanbanProjection");
  * - destination_index: zero-based insertion slot within the destination group (clamped to valid range)
  * - group_field: the axis field the board groups by; defaults to 'status' so kanban is unchanged. The
  *   projection re-tags the dragged note on this field (or deletes it for the absent-value group).
+ * - drag_reorder: how the drop is written. `linetags` (the default here) holds the order with synthetic
+ *   ordering weights; `fileOrder` holds it with a transient projected rank, since the file's own order is
+ *   what the board shows once the text has moved
+ * - anchor_above_id / anchor_below_id: under file order, the stable_ids of the same-file cards the drop sits between; the
+ *   projection is met once the dragged card's text lies between them in the file
  */
 export interface KanbanMove {
     dragged_stable_id: string;
     destination_column_value: string;
     destination_index: number;
     group_field?: string;
+    drag_reorder?: DragReorder;
+    anchor_above_id?: string;
+    anchor_below_id?: string;
 }
 
 // --- helpers ---
 
 /** produce a synthetic nt_kanban_ordering_weight LineTag for position i (1-based weight) */
-function syntheticWeightTag(note_seq: number, i: number): LineTag {
+function syntheticWeightTag(note_seq: number, i: number, key = 'nt_kanban_ordering_weight'): LineTag {
     return {
-        key: 'nt_kanban_ordering_weight',
+        key,
         value: String(i + 1),
         value_numeric: i + 1,
         key_offset: 0,
@@ -101,7 +109,7 @@ function buildDestinationMembers(
     move: KanbanMove,
 ): Array<NoteProps> {
     const without_dragged = notes.filter(n => n.seq !== dragged_note.seq);
-    const existing = notesInKanbanColumn(without_dragged, move.destination_column_value, move.group_field ?? 'status');
+    const existing = notesInKanbanColumn(without_dragged, move.destination_column_value, move.group_field ?? 'status', move.drag_reorder);
     const clamped = clampIndex(move.destination_index, existing.length);
     const ordered = [...existing];
     ordered.splice(clamped, 0, dragged_note);
@@ -124,12 +132,23 @@ function buildCloneMap(
     // second pass: apply synthetic weight to every position in the ordered destination list
     for (let i = 0; i < dest_members.length; i++) {
         const member = dest_members[i];
-        const weight_tag = syntheticWeightTag(member.seq, i);
+        const key = move.drag_reorder === 'fileOrder' ? KANBAN_PROJECTED_RANK_KEY : 'nt_kanban_ordering_weight';
+        const weight_tag = syntheticWeightTag(member.seq, i, key);
         // the dragged clone already exists in the map; patch its weight rather than re-cloning from the original
         const base = clone_map.get(member.seq) ?? member;
-        clone_map.set(member.seq, cloneWithLinetags(base, { nt_kanban_ordering_weight: weight_tag }));
+        clone_map.set(member.seq, cloneWithLinetags(base, { [key]: weight_tag }));
     }
     return clone_map;
+}
+
+// under file order the move is met when the dragged story's text lies between the same-file cards the drop sat between
+function fileOrderMet(notes: Array<NoteProps>, dragged_note: NoteProps, move: KanbanMove): boolean {
+    const offset = noteSourceOffset(dragged_note);
+    const above = move.anchor_above_id === undefined ? undefined : notes.find(n => n.stable_id === move.anchor_above_id);
+    const below = move.anchor_below_id === undefined ? undefined : notes.find(n => n.stable_id === move.anchor_below_id);
+    if (move.anchor_above_id !== undefined && !above) { return true; }
+    if (move.anchor_below_id !== undefined && !below) { return true; }
+    return (above === undefined || noteSourceOffset(above) < offset) && (below === undefined || offset < noteSourceOffset(below));
 }
 
 /**
@@ -147,7 +166,8 @@ export function projectionSatisfied(notes: Array<NoteProps>, move: KanbanMove): 
     if (kanbanColumnValue(dragged_note, group_field) !== move.destination_column_value) {
         return false;
     }
-    const dest_members = notesInKanbanColumn(notes, move.destination_column_value, group_field);
+    if (move.drag_reorder === 'fileOrder') { return fileOrderMet(notes, dragged_note, move); }
+    const dest_members = notesInKanbanColumn(notes, move.destination_column_value, group_field, move.drag_reorder);
     const actual_index = dest_members.findIndex(n => n.stable_id === move.dragged_stable_id);
     const clamped = clampIndex(move.destination_index, dest_members.length - 1);
     debug('projectionSatisfied: actual_index=%d clamped=%d', actual_index, clamped);

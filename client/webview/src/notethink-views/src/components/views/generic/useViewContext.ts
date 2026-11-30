@@ -1,5 +1,5 @@
 import Debug from "debug";
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
     findDeepestNote,
     findDeepestNoteByOriginPosition,
@@ -12,7 +12,7 @@ import {
     resolveParentContextNote,
 } from "../../../lib/noteops";
 import { findFileH1 } from "../../../lib/mergeAggregateRoot";
-import { editorHoldApplies, type EditorHold } from "../../../lib/viewstateops";
+import { captureEditorHold, editorHoldApplies, type EditorHold } from "../../../lib/viewstateops";
 import { isGroupedViewType, registryWithUserTypes } from "../../../lib/viewregistryops";
 import { INTEGRATION_MODE_FOLDER } from "../../../types/IntegrationMode";
 import type { NoteProps, NoteDisplayOptions } from "../../../types/NoteProps";
@@ -51,6 +51,10 @@ export interface ViewContext {
     notes_within_parent_context: Array<NoteProps>;
     deepest: ViewDisplayDeepestProps;
     editor_hold_ref: React.MutableRefObject<EditorHold | undefined>;
+    caret_hidden: boolean;
+    caret_dismissals: number;
+    dismissCaret: () => void;
+    holdEditor: () => void;
 }
 
 /**
@@ -88,6 +92,27 @@ export function useViewContext(props: ViewProps): ViewContext {
         editor_hold_ref.current = undefined;
     }
     const editor_held = editor_hold_ref.current !== undefined;
+    // the caret's own hold, set when its line is hidden: only its mirror here is dropped until the editor moves
+    const caret_hold_ref = useRef<EditorHold | undefined>(undefined);
+    if (caret_hold_ref.current && !editorHoldApplies(caret_hold_ref.current, props.selection, props.active_editor_doc_path, props.doc_text)) {
+        caret_hold_ref.current = undefined;
+    }
+    const [caret_dismissals, setCaretDismissals] = useState(0);
+    const latest_props_ref = useRef(props);
+    latest_props_ref.current = props;
+    const dismissCaret = useCallback((): void => {
+        const latest = latest_props_ref.current;
+        caret_hold_ref.current = captureEditorHold(latest.selection, latest.active_editor_doc_path, latest.doc_text);
+        setCaretDismissals(count => count + 1);
+    }, []);
+    // the clear gesture reaches every view level by event, since a nested level's handlers would hold only that one
+    const holdEditor = useCallback((): void => {
+        const latest = latest_props_ref.current;
+        editor_hold_ref.current = captureEditorHold(latest.selection, latest.active_editor_doc_path, latest.doc_text);
+        setCaretDismissals(count => count + 1);
+    }, []);
+    // a lost focus or a hidden line drops the caret; the caret returns only when the editor moves
+    const caret_hidden = editor_held || caret_hold_ref.current !== undefined;
     // last-resort defaults before the first settingsCascade lands
     const settings = useStableSettings({
         showLineNumbers: false,
@@ -182,7 +207,7 @@ export function useViewContext(props: ViewProps): ViewContext {
         display_options.focused_seqs = focusedChainFor(deepest.note);
     }
     // pass caret offset so clipped notes can scroll their body to the caret position
-    display_options.caret_offset = props.selection?.main.head;
+    display_options.caret_offset = caret_hidden ? undefined : props.selection?.main.head;
     // editor-derived range selection wins; view_selected_ids is the immediate-feedback fallback
     display_options.selected_notes = useMemo(() => {
         const selection = props.selection;
@@ -215,5 +240,9 @@ export function useViewContext(props: ViewProps): ViewContext {
         notes_within_parent_context,
         deepest,
         editor_hold_ref,
+        caret_hidden,
+        caret_dismissals,
+        dismissCaret,
+        holdEditor,
     };
 }

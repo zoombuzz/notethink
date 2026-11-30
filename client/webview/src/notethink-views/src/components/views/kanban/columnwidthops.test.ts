@@ -67,6 +67,18 @@ describe('the ratios the drawer offers', () => {
     it('offers a default that is one of the ratios the drawer lists', () => {
         expect(CARD_RATIOS).toContain(DEFAULT_CARD_RATIO);
     });
+
+    it('defaults to 1 : 1, so a board nobody has set stands at the card width', () => {
+        expect(DEFAULT_CARD_RATIO).toBe(1);
+    });
+
+    it('lists 1 : 0.6 and 1 : 0.8 first, shortest first, and nothing below what the setting accepts', () => {
+        expect(CARD_RATIOS.slice(0, 3)).toEqual([0.6, 0.8, 1]);
+        expect([...CARD_RATIOS].sort((a, b) => a - b)).toEqual(CARD_RATIOS);
+        expect(new Set(CARD_RATIOS).size).toBe(CARD_RATIOS.length);
+        // the contributed setting's minimum is 0.5, so every listed ratio is one it will take
+        expect(Math.min(...CARD_RATIOS)).toBeGreaterThanOrEqual(0.5);
+    });
 });
 
 describe('clampBreadth', () => {

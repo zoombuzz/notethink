@@ -253,5 +253,7 @@
   "Moved, but the board has other unsaved edits, so it is not saved yet.": "Déplacée, mais le tableau contient d'autres modifications non enregistrées, il n'est donc pas encore enregistré.",
   "The build line cannot go above the ship line or a story in flight.": "La ligne de construction ne peut pas passer au-dessus de la ligne de livraison ni d'une histoire en cours.",
   "This board is no longer listed.": "Ce tableau n'est plus listé.",
-  "The build line could not be moved.": "La ligne de construction n'a pas pu être déplacée."
+  "The build line could not be moved.": "La ligne de construction n'a pas pu être déplacée.",
+  "Divider: {0}": "Séparateur : {0}",
+  "Build target line: the coordinator builds the stories above this line and none below it": "Ligne cible de build : le coordinateur construit les histoires au-dessus de cette ligne et aucune en dessous"
 }

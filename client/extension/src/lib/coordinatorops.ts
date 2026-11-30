@@ -41,6 +41,8 @@ export const ENVELOPE_SENDER_KIND = 'operator';
 export const ENVELOPE_VERSION = 0;
 
 const STORY_HEADING = /^### (.*)$/;
+// a `--- label ---` divider line, which ends the story above it; mirrors the webview's DIVIDER_LINE
+const DIVIDER_LINE = /^---[ \t]+(\S.*?)[ \t]+---[ \t]*(\[\]\(\?[^)]*\))?[ \t]*$/;
 const LINETAG_PATTERN = /\[\]\(\?([^)]*)\)/g;
 const OPEN_TASK = /^\s*[+*-]\s+\[ \]/;
 const OPEN_QUESTION_LINE = /^\s*\+ open question(\s*\([^)]*\))?:/;
@@ -151,8 +153,9 @@ function taskText(line: string): string {
 }
 
 /**
- * Every `###` story of a board, top to bottom. An unticked task tagged `delegate=<repo>` is an open
- * convoy on its story, and one tagged `work=manual` is an operator step; a ticked task is neither.
+ * Every `###` story of a board, top to bottom; a story runs to the next heading or divider line. An
+ * unticked task tagged `delegate=<repo>` is an open convoy on its story, and one tagged `work=manual`
+ * is an operator step; a ticked task is neither.
  */
 export function parseBoardStories(text: string): BoardStory[] {
     const stories: BoardStory[] = [];
@@ -162,7 +165,9 @@ export function parseBoardStories(text: string): BoardStory[] {
         const line_start = offset;
         offset += line.length + 1;
         const heading = STORY_HEADING.exec(line);
-        if (heading) {
+        if (DIVIDER_LINE.test(line)) {
+            current = undefined;
+        } else if (heading) {
             const params = linetagParams(line);
             const title = clip(heading[1].replace(LINETAG_PATTERN, '').trim());
             current = {

@@ -92,6 +92,50 @@
   transform: translateY(-50%);
 }
 
+/*
+ * An authored divider is a labelled rule between two cards, drawn in the lines' own overlay so it takes
+ * no room. It is thin and grey, the label sitting on the rule, so it reads as part of the board's text
+ * and not as a control. The build target line is a double rule in the information colour: the build and
+ * ship lines use the highlight colour, so the two are never mistaken for each other.
+ */
+.divider {
+  position: relative;
+  height: 0;
+  border-top: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border, currentColor));
+  color: var(--vscode-descriptionForeground, inherit);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -5px 0;
+  }
+
+  &.buildTarget {
+    border-top: 3px double var(--vscode-charts-purple, #b180d7);
+    color: var(--vscode-charts-purple, #b180d7);
+  }
+
+  // room for the label of a divider directly after another in the same gap
+  & ~ & {
+    margin-top: 10px;
+  }
+}
+
+.dividerLabel {
+  position: absolute;
+  left: 12px;
+  top: 0;
+  transform: translateY(-50%);
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  background: var(--vscode-editor-background);
+  pointer-events: none;
+}
+
 .draggable {
   cursor: grab;
   touch-action: none;
@@ -199,4 +243,32 @@
   right: auto;
   border-top: 0;
   border-left: 2px dotted var(--vscode-focusBorder);
+}
+
+:global([data-orientation='rows']) .divider {
+  height: auto;
+  width: 0;
+  border-top: 0;
+  border-left: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border, currentColor));
+
+  &::before {
+    inset: 0 -5px;
+  }
+
+  &.buildTarget {
+    border-left: 3px double var(--vscode-charts-purple, #b180d7);
+  }
+
+  & ~ & {
+    margin-top: 0;
+    margin-left: 10px;
+  }
+}
+
+:global([data-orientation='rows']) .dividerLabel {
+  left: 0;
+  top: 12px;
+  transform: translateX(-50%);
+  writing-mode: vertical-rl;
+  padding: 6px 0;
 }

@@ -26,7 +26,7 @@ A small, self-contained pack for people who run coding agents against a `todo.md
    node scripts/move-to-done.mjs <story-id>
    ```
 
-   The script takes the story's `id=` value or its title, appends the story to the end of `done.md`, removes its `status` key and keeps its other keys. It refuses while a task is still open. Pass `--dir <folder>` when your board is not in the current folder, or `--todo` and `--done` for explicit paths.
+   The script takes the story's title slug, its title or an `id=` value, appends the story to the end of `done.md`, removes its `status` key and keeps its other keys. It refuses while a task is still open. Pass `--dir <folder>` when your board is not in the current folder, or `--todo` and `--done` for explicit paths.
 
 ## Using the board in your own repo
 

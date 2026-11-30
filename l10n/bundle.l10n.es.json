@@ -253,5 +253,7 @@
   "Moved, but the board has other unsaved edits, so it is not saved yet.": "Movida, pero el tablero tiene otros cambios sin guardar, así que aún no está guardado.",
   "The build line cannot go above the ship line or a story in flight.": "La línea de construcción no puede subir por encima de la línea de envío ni de una historia en curso.",
   "This board is no longer listed.": "Este tablero ya no figura en la lista.",
-  "The build line could not be moved.": "No se pudo mover la línea de construcción."
+  "The build line could not be moved.": "No se pudo mover la línea de construcción.",
+  "Divider: {0}": "Separador: {0}",
+  "Build target line: the coordinator builds the stories above this line and none below it": "Línea objetivo de compilación: el coordinador construye las historias sobre esta línea y ninguna por debajo"
 }

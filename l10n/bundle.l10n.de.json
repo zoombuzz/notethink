@@ -253,5 +253,7 @@
   "Moved, but the board has other unsaved edits, so it is not saved yet.": "Verschoben, aber das Board enthält weitere ungespeicherte Änderungen und wurde daher noch nicht gespeichert.",
   "The build line cannot go above the ship line or a story in flight.": "Die Build-Linie kann nicht über die Auslieferungslinie oder eine laufende Story hinaus nach oben verschoben werden.",
   "This board is no longer listed.": "Dieses Board ist nicht mehr aufgeführt.",
-  "The build line could not be moved.": "Die Build-Linie konnte nicht verschoben werden."
+  "The build line could not be moved.": "Die Build-Linie konnte nicht verschoben werden.",
+  "Divider: {0}": "Trennlinie: {0}",
+  "Build target line: the coordinator builds the stories above this line and none below it": "Ziellinie des Builds: Der Koordinator baut die Stories oberhalb dieser Linie und keine darunter"
 }

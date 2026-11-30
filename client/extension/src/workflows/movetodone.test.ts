@@ -117,6 +117,30 @@ describe('move-to-done.mjs', () => {
         expect(result.stderr).toContain('matches 2 stories');
     });
 
+    it('leaves a divider line where it is when it moves the story above it', () => {
+        const todo = ['# Todo', '', '', '### First [](?status=code-review)', '', '+ [X] a', '', '', '--- build target --- [](?nt_divider=build-target)', '', '', '### Second', '', '+ [X] b', ''].join('\n');
+        fs.writeFileSync(path.join(dir, 'todo.md'), todo);
+        expect(run(['first', '--dir', dir]).code).toBe(0);
+        expect(read('todo.md')).toBe(['# Todo', '', '', '--- build target --- [](?nt_divider=build-target)', '', '', '### Second', '', '+ [X] b', ''].join('\n'));
+        const done = read('done.md');
+        expect(done).toContain('### First\n\n+ [X] a\n');
+        expect(done).not.toContain('build target');
+    });
+
+    it('keeps a divider below the story it moves, and any labelled divider the same way', () => {
+        const todo = ['# Todo', '', '', '### First', '', '+ [X] a', '', '', '--- ship gate ---', '', '', '### Second', '', '+ [X] b', ''].join('\n');
+        fs.writeFileSync(path.join(dir, 'todo.md'), todo);
+        expect(run(['second', '--dir', dir]).code).toBe(0);
+        expect(read('todo.md')).toBe(['# Todo', '', '', '### First', '', '+ [X] a', '', '', '--- ship gate ---', ''].join('\n'));
+        expect(read('done.md')).not.toContain('ship gate');
+    });
+
+    it('does not count an open box below a divider against the story above it', () => {
+        const todo = ['# Todo', '', '', '### First', '', '+ [X] a', '', '--- build target ---', '+ [ ] stray', ''].join('\n');
+        fs.writeFileSync(path.join(dir, 'todo.md'), todo);
+        expect(run(['first', '--dir', dir]).code).toBe(0);
+    });
+
     it('creates done.md when it is missing', () => {
         fs.rmSync(path.join(dir, 'done.md'));
         expect(run(['finished', '--dir', dir]).code).toBe(0);

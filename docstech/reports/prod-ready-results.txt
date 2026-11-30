@@ -1,27 +1,25 @@
 # Prod-ready Results
-# Version: 0.4.60
-# Date: 2026-11-26T09:21:00Z
-# Tree: HEAD fa4c0d7 plus the uncommitted batch (4 changed paths, plus the 3 reports)
-# Stories: delegated-notegit-video-core-take-1 doing -> doing (held)
-# Ship verdict: Gate green; story held at doing: its one open task, the reply to the delegating coordinator, is done only after the commit
+# Version: 0.4.61
+# Date: 2026-11-30T10:28:42Z
+# Tree: f0fab96 plus the uncommitted batch (board dividers, title-slug ids, chief-of-staff pack, report files)
+# Stories: read-board-divider-lines-and-title-slug-story-ids doing -> code-review; delegated-notegit-video-core-take-1 doing -> code-review
+# Ship verdict: Ready to ship: /push-prod will move both stories to done.md
 # ---
-Story intake | 1 at doing, 1 ordinary task open (the reply, performed after the commit) | move rehearsal exit 8 as expected
-Overseer inbox | no overseer review | skipped
-Build | ok (webpack, all 6 bundles) | fresh
-Lint | 0 errors, 2 pre-existing max-lines warnings | fresh
-Project guards | none for this project | skipped
-Dependency audit | no high or critical advisories | fresh
-CODING_STANDARDS | mechanical checks and inline pass clean | fresh
-Exposure | public: scan clean after fixes | fresh
-Fleet fix check | not a fleet fix: a one-hook cache fix inside notethink | judged
-Jest | 4205/4205 passed (187 files) | fresh
-Playwright | 414/414 passed | reused (green at 2026-11-26T09:15:10Z, app tree unchanged)
-Todo/Done | board format 0 findings | fresh
-Story-state advance | left in place (1 task open: the reply to the delegating coordinator) | held at doing
-Version bump | 0.4.60 | fresh
+Overseer inbox | skipped (no overseer review, bus absent) | - | -
+Story intake and reconciliation | all tasks ticked in both stories | - | fresh
+Build | pass (pnpm run build) | - | fresh
+Lint | pass | - | reused (green at 2026-11-30T10:24:56Z)
+Project guards | none for this project | - | -
+Dependency audit | pass, no high or critical | - | fresh
+CODING_STANDARDS | clean (mechanical greps and inline pass) | - | fresh
+Exposure | public: scan clean, judgement pass clean | - | fresh
+Fleet fix check | not run as a hit source; no shared-surface change | - | -
+Jest | pass | 4252/4252 (188 suites) | reused (green at 2026-11-30T10:25:13Z)
+Playwright | pass | 423/423 | fresh
+Todo/Done | board-format-check 0 findings | - | fresh
+Story-state advance | both advanced doing -> code-review, move rehearsed | - | fresh
+Version bump | 0.4.61 | - | -
 # --- Fixed during review ---
-Exposure: removed an estate hostname, an envelope id and a task id from the story's decision line in todo.md
-Board format: removed two blank lines that split the story's bullet list
+none
 # --- Open ---
-Flake named by the story agent, not seen this close: AudioCapture main-thread cost per chunk (load-sensitive Jest case)
-The story still carries coordinator-linked ids in its heading linetag and background bullets (received_from, sent, sender task id); the public-repo rule files such material on notegit's board, which the operator may want to decide
+none; no flaky or skipped tests

@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { renderBodyItems } from "../../../lib/renderops";
 import { hasBoardStories } from "../../../lib/boardlineops";
+import { hasDividersAmong } from "../../../lib/dividerops";
 import { BoardLinedBodyItems } from "../../views/BoardLines";
 import { bodyClickPosition, createNoteClickHandler } from "../../../lib/noteui";
 import type { NoteProps } from "../../../types/NoteProps";
@@ -36,7 +37,7 @@ export default function MarkdownNoteBody(props: MarkdownNoteBodyProps): ReactEle
                  onClick={createNoteClickHandler(note, bodyClickPosition(note))}
                  style={clip_style}
             >
-                {hasBoardStories(note.children_body as NoteProps[], note.display_options?.activity_doc_path as string | undefined)
+                {hasBoardStories(note.children_body as NoteProps[], note.display_options?.activity_doc_path as string | undefined) || hasDividersAmong(note.children_body)
                     ? <BoardLinedBodyItems note={note} />
                     : renderBodyItems(note, note.children_body)}
             </div>

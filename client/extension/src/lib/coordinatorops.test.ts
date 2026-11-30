@@ -77,6 +77,31 @@ describe('parseBoardStories', () => {
     it('gives nothing for a text with no story', () => {
         expect(parseBoardStories('# Todo\n\nplain\n')).toEqual([]);
     });
+
+    it('ends a story at a divider line, so a task line below the divider belongs to no story', () => {
+        const text = [
+            '### Above [](?status=doing)',
+            '+ [ ] a task [](?work=manual)',
+            '',
+            '--- build target --- [](?nt_divider=build-target)',
+            '+ [ ] below the line [](?work=manual)',
+            '',
+            '### Below',
+            '+ [ ] other [](?work=manual)',
+            '',
+        ].join('\n');
+        const stories = parseBoardStories(text);
+        expect(stories.map(story => story.id)).toEqual(['above', 'below']);
+        expect(stories[0].operator_steps).toEqual(['a task']);
+        expect(stories[1].operator_steps).toEqual(['other']);
+    });
+
+    it('reads any labelled divider the same way, and a thematic break as no divider', () => {
+        const labelled = parseBoardStories('### A\n--- ship gate ---\n+ [ ] x [](?work=manual)\n');
+        expect(labelled[0].operator_steps).toEqual([]);
+        const thematic = parseBoardStories('### A\n---\n+ [ ] x [](?work=manual)\n');
+        expect(thematic[0].operator_steps).toEqual(['x']);
+    });
 });
 
 describe('who a view lists', () => {

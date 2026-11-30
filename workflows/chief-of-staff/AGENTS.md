@@ -9,7 +9,7 @@ This pack lets you run coding agents against a board of stories kept in plain ma
 - `todo.md` starts with a single `# Todo` heading and `done.md` with a single `# Done` heading, with no blank line above it.
 - Each story is a `###` heading. Tasks are `+ [ ]` (open) and `+ [X]` (done) bullets under it, uppercase `X`.
 - **Exactly two blank lines** go before and after every story. The gap is what separates one story from the next, so tools that move stories rely on it.
-- State and identity ride on the heading as a linetag, an empty link holding a query string: `### Story title [](?status=doing&id=story-title)`. Keys are separated by `&` and their order does not matter.
+- State and identity ride on the heading as a linetag, an empty link holding a query string: `### Story title [](?status=doing)`. A story's id is the slug of its title (lowercase, each run of characters outside a-z and 0-9 becomes one dash), so write an `id=` linetag only to tell apart two stories in one file whose titles give the same slug. Keys are separated by `&` and their order does not matter.
 
 ### Priority is position
 
@@ -66,7 +66,8 @@ Use [move-to-done.mjs](scripts/move-to-done.mjs), which does the whole edit in o
 - Task bullets start with a verb: "add", "rename", "verify".
 - Record decisions in the story body the moment they are made, one short line each, such as `+ decision 2025-01-31: keep the board in one file`.
 - Phased work gets one story per phase, so each story can finish on its own.
-- Refer to another story as `[[slug]]` and pin `id=slug` on that story's heading, so the reference survives a rename. Only name a story that exists in the same file.
+- Refer to another story as `[[slug]]`, using the slug of its title. Only name a story that exists in the same file.
+- A line `--- label ---` between two stories is a divider: it ends the story above it, and a tool that moves that story leaves the divider where it is.
 
 ## What agents do not do
 

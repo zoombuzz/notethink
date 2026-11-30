@@ -146,6 +146,16 @@ describe('story notes', () => {
         expect(slots[2]).toEqual(['build']);
     });
 
+    it('lays a divider a story carries in the gap after it, after any board line there, with or without a listed board', () => {
+        const divider = { label: 'build target', build_target: true, depth: 3, position: { start: { offset: 50, line: 5 }, end: { offset: 55, line: 5 } } };
+        const at = (offset: number): Partial<NoteProps> => ({ depth: 3, position: { start: { offset, line: offset / 10 }, end: { offset: offset + 5, line: offset / 10 } } });
+        const file_dividers = [divider];
+        const notes = [story('A', { seq: 1, file_dividers, ...at(10) }), story('B', { seq: 2, file_dividers, ...at(60) }), story('C', { seq: 3, file_dividers, ...at(80) })];
+        expect(boardLineSlotsForNotes(notes, [])[1]).toEqual([divider]);
+        expect(boardLineSlotsForNotes(notes, [board(1, 0, ['a', 'b', 'c'])])[1]).toEqual(['build', divider]);
+        expect(boardLineSlotsForNotes(notes, [])[0]).toEqual([]);
+    });
+
     it('asks for activity only where a story of a board file is shown', () => {
         expect(hasBoardStories([story('A')])).toBe(true);
         expect(hasBoardStories([story('A', { origin: { relative_path: 'notes/readme.md' } } as Partial<NoteProps>)])).toBe(false);

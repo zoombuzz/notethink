@@ -1,8 +1,9 @@
 import { normaliseActivityPath, storyKeyForNote, type ActivityStoryKey } from "./agentactivityops";
 import { hasBoardFiles } from "./coordinatorops";
+import { dividersForNotes } from "./dividerops";
 import { isStoryNote } from "./progressops";
 import type { ActivityBoardLines } from "../types/AgentActivity";
-import type { NoteProps } from "../types/NoteProps";
+import type { NoteDivider, NoteProps } from "../types/NoteProps";
 
 /**
  * The build and ship lines across a view of a board's stories: the pure half. The ship line marks the end
@@ -26,10 +27,11 @@ export const BOARD_LINE_KINDS = ['ship', 'build'] as const;
 export type BoardLineKind = typeof BOARD_LINE_KINDS[number];
 
 /**
- * What a drawn line says: the two kinds, or `idle`, the solid line at the top of a group when the
- * board has nothing for its coordinator to build. It is drawn as the build line, with words of its own.
+ * What a drawn line says: the two kinds, `idle`, the solid line at the top of a group when the
+ * board has nothing for its coordinator to build (drawn as the build line, with words of its own), or a
+ * divider line the author wrote between two stories, which carries its own label.
  */
-export type BoardLineMark = BoardLineKind | 'idle';
+export type BoardLineMark = BoardLineKind | 'idle' | NoteDivider;
 
 /** the line slots for a list of cards: slot `i` holds the lines drawn before card `i`, and the last slot those after the final card */
 export type BoardLineSlots = BoardLineMark[][];
@@ -185,9 +187,12 @@ export function storyKeysForNotes(notes: ReadonlyArray<NoteProps | undefined>, f
     return notes.map(note => (note && isStoryNote(note) ? storyKeyForNote(note, fallback_doc_path) : undefined));
 }
 
-/** the line slots for a list of notes, which may be any mix of stories and other items */
+/** the line slots for a list of notes, which may be any mix of stories and other items, with the dividers the stories carry laid among them */
 export function boardLineSlotsForNotes(notes: ReadonlyArray<NoteProps | undefined>, boards: ReadonlyArray<ActivityBoardLines>, fallback_doc_path?: string): BoardLineSlots {
-    return boardLineSlots(storyKeysForNotes(notes, fallback_doc_path), boards);
+    const slots = boardLineSlots(storyKeysForNotes(notes, fallback_doc_path), boards);
+    // an authored divider is drawn after any board line in its gap, and needs no board to be listed
+    dividersForNotes(notes).forEach((gap, index) => { slots[index].push(...gap); });
+    return slots;
 }
 
 /** whether any note is a story of a board file, which is what makes the lines worth asking the host for; a path check only, so it is cheap to run on every render */

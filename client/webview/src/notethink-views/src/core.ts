@@ -7,6 +7,7 @@
 export { buildKanbanDragEndPayload, type KanbanDragEndPayloadInput } from "./components/views/kanban/kanbanDragEndPayload";
 export { ABSENT_VALUE_BUCKET, KANBAN_AXIS_KEY } from "./lib/axisops";
 export { convertMdastToNoteHierarchy, type MdastInput } from "./lib/convertMdastToNoteHierarchy";
+export { BUILD_TARGET_DIVIDER_VALUE, BUILD_TARGET_LABEL, DIVIDER_LINE, isBuildTargetDivider, isDividerLine, parseDividerLine } from "./lib/dividerops";
 export {
     calculateTextChangesForNewLinetagValue,
     calculateTextChangesForOrdering,
@@ -71,4 +72,4 @@ export {
     type UpdateSettingMessage,
     type WebviewToExtensionMessage,
 } from "./types/Messages";
-export type { LineTag, MdastNode, NoteOrigin, NoteProps, TextPosition } from "./types/NoteProps";
+export type { LineTag, MdastNode, NoteDivider, NoteOrigin, NoteProps, TextPosition } from "./types/NoteProps";

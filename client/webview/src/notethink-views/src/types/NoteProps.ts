@@ -180,6 +180,7 @@ export interface NoteProps {
         [key: string]: LineTag
     };
     linetags_from?: number;
+    file_dividers?: NoteDivider[];
     headline_raw: string;
     body_raw: string;
     // --- change flags + folder-mode metadata ---
@@ -197,6 +198,25 @@ export interface NoteProps {
     display_options?: NoteDisplayOptions;
     handlers?: NoteHandlers;
     selection?: TextSelection;
+}
+
+/**
+ * NoteDivider, a `--- label ---` line between the stories of a file (see dividerops.ts). It is not a note
+ * of its own and is kept out of every body: each note of a file lists all the file's dividers, so a view
+ * showing any subset of the cards can lay out the ones that separate them.
+ * - label: the words between the dashes
+ * - build_target: whether it is the build target line (its label, or its `nt_divider=build-target` linetag)
+ * - depth: the heading depth of the stories it sits among, the only cards it separates
+ * - position: where the line sits in its source file, so a view can tell which cards fall below it
+ * - linetags / linetags_from: the linetags on the line and the offset they start at, as on a heading
+ */
+export interface NoteDivider {
+    label: string;
+    build_target: boolean;
+    depth: number;
+    position: { start: TextPosition; end: TextPosition };
+    linetags?: { [key: string]: LineTag };
+    linetags_from?: number;
 }
 
 /**

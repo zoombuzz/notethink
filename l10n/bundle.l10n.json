@@ -253,5 +253,7 @@
   "Moved, but the board has other unsaved edits, so it is not saved yet.": "Moved, but the board has other unsaved edits, so it is not saved yet.",
   "The build line cannot go above the ship line or a story in flight.": "The build line cannot go above the ship line or a story in flight.",
   "This board is no longer listed.": "This board is no longer listed.",
-  "The build line could not be moved.": "The build line could not be moved."
+  "The build line could not be moved.": "The build line could not be moved.",
+  "Divider: {0}": "Divider: {0}",
+  "Build target line: the coordinator builds the stories above this line and none below it": "Build target line: the coordinator builds the stories above this line and none below it"
 }

@@ -9,7 +9,7 @@ For coding standards (TypeScript, React, file naming), see
 [CODING_STANDARDS.md](./CODING_STANDARDS.md). For agent-facing project
 guidance, see [AGENTS.md](./AGENTS.md).
 
-**This guide is versioned. Current version: `1.3.0`.** See
+**This guide is versioned. Current version: `1.4.0`.** See
 [Versioning](#versioning) for what patch / minor / major changes mean and how a
 file can pin itself to an older version.
 
@@ -19,7 +19,10 @@ file can pin itself to an older version.
 
 The grammar this guide describes is versioned with [semantic
 versioning](https://semver.org/) - `MAJOR.MINOR.PATCH`. The current version is
-**`1.3.0`**. `1.3.0` added the optional `nt_card` card-type linetag
+**`1.4.0`**. `1.4.0` added [divider lines](#divider-lines) and their optional
+`nt_divider` linetag, and settled that a story's id is the slug of its title
+(backward-compatible - files that don't use them are unaffected);
+`1.3.0` added the optional `nt_card` card-type linetag
 (backward-compatible - files that don't use it are unaffected);
 `1.2.0` added the optional `nt_view=line`, `nt_group_by`, and
 `nt_group_order` view-configuration linetags (backward-compatible - files that
@@ -53,7 +56,7 @@ keep a file on the old behaviour by pinning it on the file root (`#`):
 
 `nt_authoring_version` accepts `MAJOR` or `MAJOR.MINOR` (e.g. `1` or `1.2`).
 It is **reserved and documented now for forward-compatibility** - only versions
-`1.0.0`, `1.1.0`, `1.2.0`, and `1.3.0` exist today (no major bump yet), so the flag
+`1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, and `1.4.0` exist today (no major bump yet), so the flag
 currently has no effect. It exists so that files authored today keep working unchanged the day
 a `2.0.0` ships.
 
@@ -84,7 +87,7 @@ Another story.
 ```
 
 - One `#` per file (the title).
-- `##` is an **epic** (an optional grouping above stories). Add `[](?id=...)` for stable references.
+- `##` is an **epic** (an optional grouping above stories). Add `[](?id=...)` to give a long epic name a short reference.
 - `###` is a **story** (a Kanban card).
 - Two blank lines before and after each story.
 - Linetags use `key=value&key2=value2`. Spaces in values become `+`.
@@ -297,7 +300,7 @@ renders.
 | `nt_breadcrumb_last` | The breadcrumb segment this file opens scoped to while in **auto** - a folder name (narrows folder-mode aggregation to that subfolder, implying folder mode) or an epic/story headline (scopes the note hierarchy). Seeds the initial position; navigate away freely. Set on the file root (`#`). `nt_`-only |
 | `nt_level` | Render level (advanced; usually leave unset). Legacy `ng_level` is still accepted on read |
 | `order` | Which end of the file holds the **newest** stories: `newest-at-top` (default) or `newest-at-bottom`. Read off the file root (`#`) only. Tells Folder mode which end to keep when the per-file note cap truncates the file - see [Per-file note cap](#per-file-note-cap-and-the-order-linetag) |
-| `nt_authoring_version` | Pin this file to an older Authoring Guide version (`MAJOR` or `MAJOR.MINOR`, e.g. `1` or `1.2`) instead of the latest. Set on the file root (`#`). Reserved for forward-compatibility - only `1.0.0`, `1.1.0`, `1.2.0`, and `1.3.0` exist today (no major bump), so it has no effect yet. See [Versioning](#versioning) |
+| `nt_authoring_version` | Pin this file to an older Authoring Guide version (`MAJOR` or `MAJOR.MINOR`, e.g. `1` or `1.2`) instead of the latest. Set on the file root (`#`). Reserved for forward-compatibility - only `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, and `1.4.0` exist today (no major bump), so it has no effect yet. See [Versioning](#versioning) |
 
 #### The Line view and grouping
 
@@ -412,11 +415,58 @@ You should never write these by hand. NoteThink computes them.
 
 | Key | Purpose |
 |---|---|
-| `id` | Optional stable identifier for an epic (`##` heading) - see below |
+| `id` | Optional short identifier for an epic (`##` heading), or a tie-breaker between two stories in one file whose titles give the same slug - see [Stable ids](#stable-ids-the-title-slug) |
 | `nt_kanban_ordering_weight` | Per-card position weight written by the Kanban view when you drag cards to reorder them. Internal - never write it by hand |
 
-`id` is the one exception: you set it on `##` epic headings to enable stable
-references.
+`id` is the one exception: you set it on a `##` epic heading to give it a short
+reference, or on a story only to tell it apart from a same-titled story in the
+same file.
+
+### Divider line key
+
+| Key | Effect |
+|---|---|
+| `nt_divider` | Marks a [divider line](#divider-lines) as a special one, and may be set on any divider. `build-target` is its one value: the line a coordinator reads as the end of what it builds |
+
+### Divider lines
+
+A **divider line** is one plain Markdown line between two stories, written
+`--- label ---`, optionally followed by a linetag block:
+
+```markdown
+### First story
+
++ [ ] a task
+
+
+--- build target --- [](?nt_divider=build-target)
+
+
+### Second story
+```
+
+- It is an ordinary CommonMark paragraph, not a thematic break, because text
+  follows the opening dashes. Keep it on a line of its own, with a blank line
+  either side.
+- It **ends the story above it**: the divider is never folded into any story's
+  body, and it stays where it is when the story moves (for example to `done.md`).
+  It may sit directly under the file title, with no story above it (once every
+  story above it has shipped), and several may follow one another.
+- It is drawn on the board as a **labelled rule** between the cards either side
+  of it, by their place in the file. A board grouped by status or another key
+  draws it in every group that holds cards from both sides of it, wherever the
+  story above it sits. A group whose cards all sit below it draws it first, and
+  one whose cards all sit above it draws it last, as the build line does.
+  A group sorted away from file order draws none. The **build target line** is
+  drawn apart from the others, as a double rule, so it is never mistaken for the
+  build line a coordinator draws.
+- Dragging a card never moves a divider: a drag changes ordering weights and
+  statuses, not the text between stories. A card dropped into the gap a divider
+  is drawn in is shown on whichever side of it the card's place in the file puts it.
+- Any label is a divider. `build target` (in any case), or the linetag
+  `nt_divider=build-target`, makes it the build target line, which means a
+  coordinator builds every story above it and nothing below it.
+- Linetags on the line parse as they do on a heading.
 
 ---
 
@@ -532,38 +582,34 @@ stays put.
 
 Both work. You can mix them.
 
-### Stable ids: implicit vs explicit
+### Stable ids: the title slug
 
-Every note carries a `stable_id` at runtime. It has two **provenances**:
+Every note carries a `stable_id` at runtime. A story's id is **the slug of its
+title**, derived the same way everywhere: lowercase, every run of characters
+outside `a-z` and `0-9` becomes one dash, and the ends are trimmed. `### Fix the
+login redirect [](?status=doing)` is `fix-the-login-redirect`. The linetags on
+the heading are not part of the title, so changing a status never changes the
+id.
 
-- **Implicit id** - derived automatically from the headline (lowercased, punctuation stripped, spaces hyphenated). It is present on every note at parse time and is **never written to the file**. Because it tracks the title, it changes whenever the story is renamed. Safe for in-session use only.
-- **Explicit id** - the `[](?id=slug)` linetag you author. It is **frozen once written** and survives title edits and reloads. The only form safe to reference across sessions.
+You do not write an id to reference a story. Refer to it by its slug, and a
+tool that moves it (to `done.md`, for example) finds it the same way. Renaming a story
+changes its slug.
 
-The resolved `stable_id` is the explicit id when an `id=` linetag is present; otherwise it is the implicit derived id.
+An explicit `[](?id=slug)` linetag overrides the slug. **Write one only to tell
+apart two stories in the same file whose titles give the same slug**, or to give
+a long epic name a short reference (the `id=nr` pattern above). An explicit id
+is frozen once written, so it survives later title edits; that is its purpose,
+not a reason to pin every story.
 
-**Promoting an id from implicit to explicit** is a deliberate write. Because the explicit value is pre-populated from the same derivation as the implicit one, the resolved id is continuous at the moment you write it - it doesn't jump. Once written, the explicit id is frozen and may legitimately diverge from what the headline would now derive. That divergence is the whole point: it is what makes the reference durable.
+**Leave it implicit (write nothing) for:**
 
-#### When should you write an explicit `id=`?
-
-Write an explicit `id=` **only when a durable artifact will reference the note across sessions or renames.** The test to apply: "would this reference need to survive a title edit, or a reload next week?"
-
-**Write an explicit id when:**
-
-1. **The note becomes the target of a `[[…]]` cross-reference.** Pin the target's `id=` and write the reference together - they travel as a pair. `[[…]]` is a convention NoteThink does not yet resolve: it renders as literal text, and the reader follows it by searching the file for `?id=slug`, which is why the id must not move. (Corrected 2026-09-11: this read as though NoteThink acted on the reference.)
-2. **You author one directly** (e.g. to keep a short reference slug on a long epic name - the `id=nr` pattern from the example above).
-3. **Disambiguation** - two notes share the same headline and one of them is being referenced. Give the target a distinct authored id.
-
-**Leave it implicit (write nothing) when:**
-
-- Drag keying or Kanban column projection - these are in-session operations.
-- Holding the selected note across a re-parse for a few seconds.
+- Drag keying or Kanban column projection, which are in-session operations.
+- Holding the selected note across a re-parse.
 - Ordering, sorting, or any intra-session matching.
-
-**Principle: persistent ⇒ explicit; transitory ⇒ implicit.**
 
 #### Duplicate headlines
 
-Two notes with identical headlines produce colliding implicit ids. This is fine for transient use (React keys, in-session selection). If you need to reference one of them across sessions, that is a promotion trigger: author a distinct `id=` on the target to disambiguate.
+Two stories with identical titles in one file give the same slug. This is fine for transient use (React keys, in-session selection). If you need to reference one of them, author a distinct `id=` on it to tell them apart.
 
 ```markdown
 ## Authentication [](?id=auth-phase1)

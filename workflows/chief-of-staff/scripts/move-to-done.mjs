@@ -13,6 +13,8 @@ import { join, resolve } from 'node:path';
 
 const OPEN_BOX = /^\s*[-+*]\s+\[ \]/;
 const HEADING = /^(#{1,3})\s/;
+// a `--- label ---` divider line (with an optional linetag), which ends the story above it and stays where it is
+const DIVIDER = /^---[ \t]+(\S.*?)[ \t]+---[ \t]*(\[\]\(\?[^)]*\))?[ \t]*$/;
 const LINETAG = /\s*\[\]\(\?([^)]*)\)/;
 
 export function slugify(text) {
@@ -28,7 +30,7 @@ function headingParts(line) {
 
 /**
  * Returns the [start, end) line range of every story heading matching the reference.
- * A story runs from its `###` heading to the next heading of level three or above.
+ * A story runs from its `###` heading to the next heading of level three or above, or to the next divider line.
  */
 export function findStories(lines, reference) {
     const wanted = slugify(reference);
@@ -39,7 +41,7 @@ export function findStories(lines, reference) {
         const matches = params.get('id') === reference || title === reference || slugify(title) === wanted;
         if (!matches) { return; }
         let end = index + 1;
-        while (end < lines.length && !HEADING.test(lines[end])) { end++; }
+        while (end < lines.length && !HEADING.test(lines[end]) && !DIVIDER.test(lines[end])) { end++; }
         found.push([index, end]);
     });
     return found;

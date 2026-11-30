@@ -1,7 +1,41 @@
 # Todo [](?nt_view=kanban)
 
 
-### fix notethink's `useWorkerParsedDocs` so a doc whose text returns to an earli... [](?id=delegated-notegit-video-core-take-1&received_from=coordinator:notegit&sent=20261126T091014Z-94a3e7&status=doing)
+### Read board divider lines and title-slug story ids [](?tokens_estimated=8&sent=20261127T125900Z-7c35fe&status=code-review)
+
+A board can mark how far a coordinator builds with one plain Markdown line between two stories. NoteThink folds that line into the body of the story above it, and its authoring guide still tells authors to pin explicit ids.
+
++ the line is exactly `--- build target --- [](?nt_divider=build-target)`
+  + it is a CommonMark paragraph, not a thematic break or setext underline, because text follows the opening dashes
+  + a line matching `^---[ \t]+(\S.*?)[ \t]+---[ \t]*(\[\]\(\?[^)]*\))?[ \t]*$` is a divider, and ends the story above it
+  + a coordinator builds every story above the build target line and nothing below it
++ a story's id is its title slug, as `storyStableIdSlug` derives it
+  + lowercase, every run of characters outside a-z and 0-9 becomes one dash, ends trimmed
+  + an explicit `id=` linetag is written only to tell apart two stories in one file whose titles give the same slug
++ builds on: `storyStableIdSlug`, the note tree in the renderer-neutral core, and `workflows/chief-of-staff/scripts/move-to-done.mjs`
++ [X] parse divider lines so each ends the story above and is not folded into its body
+  + a divider ends only the heading nearest above it, so one after the last story ends that story and leaves the file's H1 and an epic as they were
+  + a divider with no story above it, or directly after another, is kept out of every body too; every note of a file lists the file's dividers as `file_dividers`
++ [X] draw a divider on the board as a labelled rule between cards, with the build target line visibly distinct
+  + each divider is laid among the cards of its own file and heading depth by file position, in every group that holds cards from both sides of it, wherever the story above it sits
+  + a group whose cards all sit below it draws it first, and one whose cards all sit above it draws it last, the convention the build line uses; a group sorted away from file order draws none
+  + a divider with no story above it is drawn before the first card, and consecutive dividers each in the one gap
+  + the build target line is a double purple rule, the build and ship lines stay the highlight colour
++ [X] check a kanban drag treats a divider as a fixed point
+  + a drag writes ordering weights and statuses into headlines and never moves story text, so the divider stays where it is; Jest cases in `dividerops.test.ts` apply the edits and re-read the board
+  + proceeded on the recommendation 2026-11-30, for the operator to confirm: a card dropped into the gap a divider is drawn in is shown on the side its place in the file gives it, since a drop sets a list position and the divider follows file position
++ [X] parse linetags on a divider line
++ [X] document the `nt_divider` key in `AUTHORING_GUIDE.md`, with `build-target` as its one value
++ [X] rewrite the `AUTHORING_GUIDE.md` guidance that tells authors to pin explicit ids, to the title-slug rule
++ [X] make move-to-done leave a divider line where it is when it moves the story above it to `done.md`
++ [X] cover each with Jest tests
++ [X] bump the patch version
+
+
+--- build target --- [](?nt_divider=build-target)
+
+
+### fix notethink's `useWorkerParsedDocs` so a doc whose text returns to an earli... [](?id=delegated-notegit-video-core-take-1&received_from=coordinator:notegit&sent=20261126T091014Z-94a3e7&status=code-review)
 
 Asked for by notegit, which embeds the notethink webview and needs this fix before its own story can run.
 
@@ -9,7 +43,8 @@ Asked for by notegit, which embeds the notethink webview and needs this fix befo
 + fixed in 0.4.60: `resolved` was a set of every (id, hash) ever parsed, so returning to an earlier hash was skipped; it now holds the latest hash per id, with a Jest case for text A, B, A
 + tasks
   + [X] fix notethink's `useWorkerParsedDocs` so a doc whose text returns to an earlier hash after `releaseFolderDocContent` is parsed again (text A, then B, then A gives content), with a Jest case, and release it
-  + [ ] reply to notegit naming where the fix is live and how that was seen, or the step still needed to make it live
+  + [X] reply to notegit naming where the fix is live and how that was seen, or the step still needed to make it live
+    + replied 2026-11-26 with the 0.4.60 release commit; it goes live once pushed to staging
 
 
 ### Scroll the viewer only in answer to a user action [](?id=scroll-only-on-user-action&tokens_estimated=8&sent=go-20261124&status=code-review)

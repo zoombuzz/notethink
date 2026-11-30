@@ -1,7 +1,8 @@
 import type { Root as MdastRoot } from "mdast";
 import { findLineTags, parseLineTags } from "./linetagops";
+import { DIVIDER_LINE, parseDividerLine } from "./dividerops";
 import { findFrontmatterNode, parseFrontmatterLinetags } from "./frontmatterops";
-import type { LineTag, MdastNode, NoteProps, TextPosition } from "../types/NoteProps";
+import type { LineTag, MdastNode, NoteDivider, NoteProps, TextPosition } from "../types/NoteProps";
 
 export type MdastInput = MdastNode | MdastRoot;
 
@@ -42,13 +43,43 @@ function makePosition(offset: number, _text: string, line_index: number[]): Text
 }
 
 /**
+ * Whether an MDAST node is a divider line (`--- label ---`, see dividerops.ts): a paragraph of one line.
+ */
+function isDividerNode(node: MdastNode, text: string): boolean {
+    return node.type === 'paragraph' && DIVIDER_LINE.test(text.slice(node.position.start.offset, node.position.end.offset));
+}
+
+/**
+ * Whether the next heading after a sibling is deeper than `depth`, so a divider before it sits inside the
+ * section of a heading of that depth (an epic holding stories) rather than ending it.
+ */
+function nextHeadingIsDeeper(siblings: MdastNode[], from_index: number, depth: number): boolean {
+    for (let i = from_index + 1; i < siblings.length; i++) {
+        if (siblings[i].type === 'heading') { return (siblings[i].depth ?? 0) > depth; }
+    }
+    return false;
+}
+
+/** the index of the last heading before a sibling, or -1 when there is none */
+function headingIndexBefore(siblings: MdastNode[], index: number): number {
+    for (let i = index - 1; i >= 0; i--) {
+        if (siblings[i].type === 'heading') { return i; }
+    }
+    return -1;
+}
+
+/**
  * Compute end_body offset for a heading: the point where the heading's "section" ends.
- * Scans forward through siblings to find the next heading with depth <= this heading's depth.
+ * Scans forward through siblings to find the next heading with depth <= this heading's depth, or a
+ * divider line directly under this heading's own content (no heading between them), which ends it
+ * unless the next heading after the divider is deeper (a story under an epic). A divider further down
+ * ends only the heading nearest to it, so a trailing one never ends the file title or an epic.
  */
 function computeHeadingEndBody(
     heading_index: number,
     siblings: MdastNode[],
     parent_end_offset: number,
+    text: string,
 ): number {
     const heading = siblings[heading_index];
     const heading_depth = heading.depth ?? 0;
@@ -57,8 +88,26 @@ function computeHeadingEndBody(
         if (sibling.type === 'heading' && (sibling.depth ?? 0) <= heading_depth) {
             return sibling.position.start.offset;
         }
+        if (isDividerNode(sibling, text) && headingIndexBefore(siblings, i) === heading_index && !nextHeadingIsDeeper(siblings, i, heading_depth)) {
+            return sibling.position.start.offset;
+        }
     }
     return parent_end_offset;
+}
+
+/**
+ * Reads the divider a sibling paragraph is, among the stories around it: its depth is that of the nearest
+ * heading above it, or of the first below when none is above. With no heading beside it, it is body text.
+ */
+function readDivider(siblings: MdastNode[], index: number, text: string, last_seq: number, line_index: number[]): NoteDivider | undefined {
+    const above = headingIndexBefore(siblings, index);
+    const below = siblings.findIndex((sibling, i) => i > index && sibling.type === 'heading');
+    const neighbour = above >= 0 ? siblings[above] : (below >= 0 ? siblings[below] : undefined);
+    if (!neighbour) { return undefined; }
+    const node = siblings[index];
+    const start = makePosition(node.position.start.offset, text, line_index);
+    const end = makePosition(node.position.end.offset, text, line_index);
+    return parseDividerLine(text.slice(node.position.start.offset, node.position.end.offset), start, end, last_seq, neighbour.depth ?? 0);
 }
 
 /**
@@ -111,6 +160,7 @@ function findChildNotes(
     all_notes: NoteProps[],
     children_body_accumulator: Array<NoteProps | MdastNode>,
     line_index: number[],
+    dividers: NoteDivider[],
 ): void {
     for (let i = 0; i < children.length; i++) {
         const child = children[i];
@@ -118,6 +168,10 @@ function findChildNotes(
             ? isListItemChildNote(child, parent_type)
             : isNoteNode(child);
         if (!should_be_note) {
+            if (parent_type !== 'listItem' && parent_type !== 'list' && isDividerNode(child, text)) {
+                const divider = readDivider(children, i, text, all_notes[all_notes.length - 1]?.seq ?? 0, line_index);
+                if (divider) { dividers.push(divider); continue; }
+            }
             // non-note nodes go into children_body as raw MdastNode
             children_body_accumulator.push(child);
             continue;
@@ -130,7 +184,7 @@ function findChildNotes(
         const note_children_body: Array<NoteProps | MdastNode> = [];
         if (child.type === 'heading') {
             headline_raw = extractHeadlineRaw(child, text);
-            end_body_offset = computeHeadingEndBody(i, children, parent_end_offset);
+            end_body_offset = computeHeadingEndBody(i, children, parent_end_offset, text);
             body_raw = extractBodyRaw(child.position.end.offset, end_body_offset, text);
         } else if (child.type === 'code') {
             headline_raw = child.lang || 'code';
@@ -194,6 +248,7 @@ function findChildNotes(
                     all_notes,
                     note_children_body,
                     line_index,
+                    dividers,
                 );
             }
         } else if ((child.type === 'list' || child.type === 'listItem') && child.children?.length) {
@@ -206,6 +261,7 @@ function findChildNotes(
                 all_notes,
                 note_children_body,
                 line_index,
+                dividers,
             );
         }
     }
@@ -355,6 +411,7 @@ export function applyChildAttributeInheritance(
 export function convertMdastToNoteHierarchy(mdast: MdastInput, text: string): NoteProps {
     const seq_counter: SeqCounter = { value: 0 };
     const all_notes: NoteProps[] = [];
+    const dividers: NoteDivider[] = [];
     const root_children_body: Array<NoteProps | MdastNode> = [];
     // pre-compute line-offset index for O(log n) position lookups
     const line_index = buildLineIndex(text);
@@ -371,7 +428,10 @@ export function convertMdastToNoteHierarchy(mdast: MdastInput, text: string): No
         all_notes,
         root_children_body,
         line_index,
+        dividers,
     );
+    // every note of the file lists its dividers, one shared array, so a view of any cards can place them
+    if (dividers.length > 0) { for (const note of all_notes) { note.file_dividers = dividers; } }
     // assign levels based on containment
     nestChildNotes(all_notes, 0);
     // populate child_notes arrays (direct children only, used for kanban column assignment)
@@ -407,6 +467,7 @@ export function convertMdastToNoteHierarchy(mdast: MdastInput, text: string): No
         linetags_from: root_frontmatter.linetags_from,
         headline_raw: '',
         body_raw: text,
+        ...(dividers.length > 0 ? { file_dividers: dividers } : {}),
     };
     return root;
 }

@@ -3,24 +3,62 @@ import { useMemo } from "react";
 import type { ReactElement } from "react";
 import { useAgentActivityDemand } from "../../lib/activityhooks";
 import { useBoardLineSlots, useBuildLineDrag } from "../../lib/boardlinehooks";
+import { hasBoardStories } from "../../lib/boardlineops";
 import type { BoardLineMark, BoardLineSlots, BuildLineDrag } from "../../lib/boardlineops";
 import { buildConfirmMessage, buildConfirmTitle } from "../../lib/boardlinedragops";
 import { useBuildLineControls } from "../../lib/buildlinehooks";
 import ConfirmModal from "../ConfirmModal";
 import { isChildNote, renderBodyItems } from "../../lib/renderops";
-import type { NoteProps } from "../../types/NoteProps";
+import type { NoteDivider, NoteProps } from "../../types/NoteProps";
 import line_styles from "./BoardLines.module.scss";
 
 /** the words a line carries as its accessible name and its tooltip, saying what it marks */
 export function boardLineLabel(kind: BoardLineMark): string {
+    if (typeof kind !== 'string') {
+        return kind.build_target
+            ? l10n.t('Build target line: the coordinator builds the stories above this line and none below it')
+            : l10n.t('Divider: {0}', kind.label);
+    }
     if (kind === 'idle') { return l10n.t('Build line: the coordinator has no work set on this board'); }
     return kind === 'build'
         ? l10n.t('Build line: the coordinator will build the stories above this line if left to run')
         : l10n.t('Ship line: the stories above this line have passed the release gate');
 }
 
+// what a mark is called in the DOM: its kind, or `divider` for an authored divider line
+function markName(kind: BoardLineMark): string {
+    return typeof kind === 'string' ? kind : 'divider';
+}
+
+// a stable React key for a mark: two dividers in one gap are told apart by their place in the file
+function markKey(kind: BoardLineMark): string {
+    return typeof kind === 'string' ? kind : `divider-${kind.position.start.offset}`;
+}
+
+/**
+ * An authored divider: a labelled rule between two cards. The build target line is drawn apart from the
+ * rest (a double rule in purple, never the highlight colour the build and ship lines use), so it
+ * cannot be taken for the solid build line beside it.
+ */
+function DividerLine(props: { divider: NoteDivider }): ReactElement {
+    const { divider } = props;
+    const classes = [line_styles.divider];
+    if (divider.build_target) { classes.push(line_styles.buildTarget); }
+    return (
+        <div role="separator"
+             aria-label={boardLineLabel(divider)}
+             title={boardLineLabel(divider)}
+             className={classes.join(' ')}
+             data-board-divider={divider.build_target ? 'build-target' : 'label'}
+             data-testid="board-divider"
+        >
+            <span className={line_styles.dividerLabel}>{divider.label}</span>
+        </div>
+    );
+}
+
 // the class a line is drawn with: the ship line dashed, the build line and the idle line solid
-function lineClass(kind: BoardLineMark): string {
+function lineClass(kind: Exclude<BoardLineMark, NoteDivider>): string {
     return `${line_styles.boardLine} ${kind === 'ship' ? line_styles.ship : line_styles.build}`;
 }
 
@@ -91,8 +129,10 @@ export default function BoardLines(props: { kinds: ReadonlyArray<BoardLineMark>;
     if (edge === 'top') { classes.push(line_styles.edgeTop); }
     if (edge === 'gap') { classes.push(line_styles.edgeGap); }
     return (
-        <div className={classes.join(' ')} data-board-lines={kinds.join(' ')} data-testid="board-lines">
-            {kinds.map(kind => (drag && kind !== 'ship'
+        <div className={classes.join(' ')} data-board-lines={kinds.map(markName).join(' ')} data-testid="board-lines">
+            {kinds.map(kind => (typeof kind !== 'string'
+                ? <DividerLine key={markKey(kind)} divider={kind} />
+                : drag && kind !== 'ship'
                 ? <DraggableBuildLine key={kind} kind={kind} drag={drag} />
                 : (
                     <div key={kind}
@@ -155,9 +195,11 @@ export function BoardLineDemand(props: { post_message: ((message: Record<string,
 export function BoardLinedBodyItems(props: { note: NoteProps }): ReactElement {
     const { note } = props;
     const items = note.children_body;
+    const doc_path = note.display_options?.activity_doc_path as string | undefined;
     const child_notes = useMemo(() => items.map(item => (isChildNote(item) ? item as NoteProps : undefined)), [items]);
-    useAgentActivityDemand(note.handlers?.postMessage, false);
-    const slots = useBoardLineSlots(child_notes, note.display_options?.activity_doc_path as string | undefined);
-    const drag = useBuildLineDrag(child_notes, note.display_options?.activity_doc_path as string | undefined, note.handlers?.postMessage);
+    // activity is asked for only where a story of a board file is shown; a divider needs none
+    useAgentActivityDemand(hasBoardStories(child_notes, doc_path) ? note.handlers?.postMessage : undefined, false);
+    const slots = useBoardLineSlots(child_notes, doc_path);
+    const drag = useBuildLineDrag(child_notes, doc_path, note.handlers?.postMessage);
     return <>{withBoardLines(renderBodyItems(note, items), slots, false, drag)}</>;
 }

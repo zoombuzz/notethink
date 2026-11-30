@@ -4,7 +4,7 @@ import BoardLines, { BoardLineDemand, BoardLinedBodyItems, boardLineLabel, withB
 import { resetActivitySnapshot, setActivitySnapshot } from '../../lib/activityhooks';
 import type { ActivitySnapshot } from '../../lib/agentactivityops';
 import type { ActivityBoardLines } from '../../types/AgentActivity';
-import type { NoteProps } from '../../types/NoteProps';
+import type { NoteDivider, NoteProps } from '../../types/NoteProps';
 
 jest.mock('../notes/GenericNote', () => ({
     __esModule: true,
@@ -75,6 +75,45 @@ describe('BoardLines', () => {
     });
 });
 
+function divider(label: string, build_target = false): NoteDivider {
+    return { label, build_target, depth: 3, position: { start: { offset: 100, line: 10 }, end: { offset: 140, line: 10 } } };
+}
+
+describe('a divider line', () => {
+    it('is a labelled separator, named for its label', () => {
+        render(<BoardLines kinds={[divider('ship gate')]} />);
+        const rule = screen.getByTestId('board-divider');
+        expect(rule).toHaveAttribute('role', 'separator');
+        expect(rule).toHaveAttribute('aria-label', 'Divider: ship gate');
+        expect(rule).toHaveAttribute('data-board-divider', 'label');
+        expect(rule).toHaveTextContent('ship gate');
+        expect(screen.getByTestId('board-lines')).toHaveAttribute('data-board-lines', 'divider');
+    });
+
+    it('draws the build target line apart from the build line, never as the highlight line', () => {
+        render(<BoardLines kinds={['build', divider('build target', true)]} />);
+        const target = screen.getByTestId('board-divider');
+        expect(target).toHaveAttribute('data-board-divider', 'build-target');
+        expect(target.className).toContain('buildTarget');
+        expect(target).toHaveAttribute('aria-label', boardLineLabel(divider('build target', true)));
+        expect(target.className).not.toBe(screen.getByTestId('board-line-build').className);
+        expect(screen.getByTestId('board-line-build').className).not.toContain('buildTarget');
+    });
+
+    it('is never a drag handle, even beside the build line', () => {
+        const drag = { board: board(1, 0), item_count: 1, gaps: [], current: undefined, post_message: undefined };
+        render(<BoardLines kinds={['build', divider('x')]} drag={drag} />);
+        expect(screen.getByTestId('board-divider')).not.toHaveAttribute('tabindex');
+    });
+
+    it('overlays the gap between two cards and moves none', () => {
+        const items = [<i key="a" data-testid="a" />, <i key="b" data-testid="b" />];
+        const { container } = render(<>{withBoardLines(items, [[], [divider('x')], []])}</>);
+        expect([...container.children].map(el => el.className.includes('gapAnchor') ? 'anchor' : el.getAttribute('data-testid'))).toEqual(['a', 'anchor', 'b']);
+        expect(container.querySelector('[data-board-lines="divider"]')!.className).toContain('edgeGap');
+    });
+});
+
 describe('withBoardLines', () => {
     const items = [<i key="a" data-testid="a" />, <i key="b" data-testid="b" />];
 
@@ -136,6 +175,15 @@ describe('BoardLinedBodyItems', () => {
         seed([board(0, 0)]);
         expect(container.firstElementChild!.querySelector('[data-board-lines="idle"]')).not.toBeNull();
         expect(container.children[1].getAttribute('data-testid')).toBe('note-1');
+    });
+
+    it('draws a story\'s divider as a rule between it and the next story, with no board listed', () => {
+        const target = divider('build target', true);
+        const at = (offset: number): Partial<NoteProps> => ({ depth: 3, file_dividers: [target], position: { start: { offset, line: offset / 10 }, end: { offset: offset + 5, line: offset / 10 } } });
+        const note = { ...story(0, 'Board'), children_body: [{ ...story(1, 'A'), ...at(10) }, { ...story(2, 'B'), ...at(150) }], handlers: { postMessage: jest.fn() }, display_options: { view_id: 'v' } } as unknown as NoteProps;
+        const { container } = render(<BoardLinedBodyItems note={note} />);
+        expect([...container.children].map(el => el.querySelector('[data-board-lines]')?.getAttribute('data-board-lines') ?? el.getAttribute('data-testid'))).toEqual(['note-1', 'divider', 'note-2']);
+        expect(screen.getAllByTestId('board-divider')).toHaveLength(1);
     });
 
     it('asks the host for activity on mount and withdraws on unmount', () => {

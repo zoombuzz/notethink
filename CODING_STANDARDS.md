@@ -39,14 +39,13 @@ A name that lands in a store this codebase cannot rewrite needs the operator's s
 
 Internal names (variables, functions, types, in-memory shapes, transient extension-webview messages) need no check. Reason: a config namespace named for the one view it first served (`notethink.folderView.*`) stops describing its settings once they apply to every view, and by then it is already in users' `settings.json`. When in doubt, ask.
 
-### `stable_id` field: implicit vs explicit provenance
+### `stable_id` field: the title slug
 
-Every note has a `stable_id`, in two grades:
+Every note has a `stable_id`. A story's id is the slug of its title, which `storyStableIdSlug` derives at parse time and never writes to the file: lowercase, every run of characters outside a-z and 0-9 becomes one dash, the ends trimmed. Use it for React keys, kanban drag projections and any intra-session matching.
 
-- **Implicit (transient)** - derived from the headline by `storyStableIdSlug` at parse time and never written to the file. It changes when the title changes. Use it for React keys, kanban drag projections and any intra-session matching.
-- **Explicit (persistent)** - the authored `[](?id=slug)` linetag, frozen once written. It is the only grade safe for a durable cross-session reference.
+An authored `[](?id=slug)` linetag overrides the slug and is frozen once written. It is written only to tell apart two stories in one file whose titles give the same slug (or to give a long epic name a short reference), never as a habit. NoteThink does not resolve `[[…]]`: the parser is `mdast-util-from-markdown` with the GFM and frontmatter extensions and no wiki-link extension, so `[[x]]` renders as literal text and a reader follows it by searching the file for the heading it derives from. Decision rules: [AUTHORING_GUIDE.md > Stable ids: the title slug](./AUTHORING_GUIDE.md#stable-ids-the-title-slug).
 
-Transient code uses the implicit id and writes nothing to the file. Write an explicit `id=` linetag only when a durable artifact (a `[[…]]` cross-reference, a user-authored link) must survive renames and reloads. NoteThink does not resolve `[[…]]`: the parser is `mdast-util-from-markdown` with the GFM and frontmatter extensions and no wiki-link extension, so `[[x]]` renders as literal text and a reader follows it by searching the file for `?id=x` or the heading it derives from. Decision rules: [AUTHORING_GUIDE.md > Stable ids: implicit vs explicit](./AUTHORING_GUIDE.md#stable-ids-implicit-vs-explicit).
+Dividers: a `--- label ---` line ends the story above it (when no story follows it deeper, as under an epic) and is never a note of its own or part of any body, so a view that lists stories needs no case for it. Every note of a file lists the file's dividers as `file_dividers` (`dividerops.ts`), so a view of any subset of the cards, such as one kanban group, places the ones that separate them (`dividersForNotes`) by file position and heading depth. A view lays the dividers among its cards through the board line slots (`boardLineSlotsForNotes`), not a render path of its own. Rules: [AUTHORING_GUIDE.md > Divider lines](./AUTHORING_GUIDE.md#divider-lines).
 
 ### A `seq` is valid only within the render pass that derived it
 

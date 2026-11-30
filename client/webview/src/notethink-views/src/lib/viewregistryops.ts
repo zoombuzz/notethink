@@ -2,6 +2,7 @@ import Debug from "debug";
 import { DEFAULT_CARD_RATIO, DEFAULT_LINE_BREADTH } from "../components/views/kanban/columnwidthops";
 import { GROUP_ORDER_DEFAULT } from "./grouporderops";
 import { AGENT_CLOCK_MODE_DEFAULT } from "./agentactivityops";
+import { BODY_DISPLAY_DEFAULT } from "./noteops";
 import type { GroupDisplayEntry, ResolvedSettingsCascade, SettingsCascadeKey, SettingsCascadePayload, UserViewType } from "../types/Messages";
 
 const debug = Debug("nodejs:notethink-views:viewregistryops");
@@ -112,6 +113,7 @@ export const SETTING_HOMES: Record<SettingsCascadeKey, { node: string; bag: Sett
     animateTransitions:         { node: 'kanban',    bag: 'views', default: true },
     defaultCardType:            { node: 'kanban',    bag: 'views', default: 'card' },
     clockMode:                  { node: 'agent',     bag: 'cards', default: AGENT_CLOCK_MODE_DEFAULT },
+    bodyDisplay:                { node: 'card',      bag: 'cards', default: BODY_DISPLAY_DEFAULT },
     watchUnopenedFilesInViewer: { node: NODE_GLOBAL, bag: undefined, default: true },
     openNewEditorIfNoneOpen:    { node: NODE_GLOBAL, bag: undefined, default: false },
     includeFilter:              { node: NODE_FILES,  bag: undefined, default: DEFAULT_INCLUDE_FILTER },

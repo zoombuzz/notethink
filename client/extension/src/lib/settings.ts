@@ -98,6 +98,7 @@ export const CASCADE_KEY_DEFAULTS = {
     animateTransitions: true,
     defaultCardType: 'card',
     clockMode: 'active',
+    bodyDisplay: 'top',
 } as const satisfies Record<string, unknown>;
 
 type CascadeKey = keyof typeof CASCADE_KEY_DEFAULTS;
@@ -123,6 +124,7 @@ const CASCADE_KEY_HOME: Record<CascadeKey, string> = {
     autoExpandFocusedNote: 'allcards',
     showLineNumbers: 'allcards',
     clockMode: 'agent',
+    bodyDisplay: 'card',
 };
 
 /**
@@ -142,7 +144,7 @@ const VIEW_NODE_KEYS: Record<string, CascadeKey[]> = {
 // the card tree's equivalent of VIEW_NODE_KEYS; `allcards` is this tree's top, under `card.generic.*`
 const CARD_NODE_KEYS: Record<string, CascadeKey[]> = {
     allcards: ['cardType', 'showLinetagsInHeadlines', 'autoExpandFocusedNote', 'showLineNumbers'],
-    card: ['showLinetagsInHeadlines', 'autoExpandFocusedNote', 'showLineNumbers'],
+    card: ['showLinetagsInHeadlines', 'autoExpandFocusedNote', 'showLineNumbers', 'bodyDisplay'],
     sticky: ['showLinetagsInHeadlines', 'autoExpandFocusedNote', 'showLineNumbers'],
     agent: ['showLinetagsInHeadlines', 'autoExpandFocusedNote', 'showLineNumbers', 'clockMode'],
 };
@@ -182,6 +184,7 @@ const CASCADE_KEY_SCHEMA: Record<CascadeKey, CascadeKeySchema> = {
     animateTransitions: { type: 'boolean' },
     defaultCardType: { type: 'string' },
     clockMode: { type: 'string', enum: ['span', 'active', 'sinceStart'] },
+    bodyDisplay: { type: 'string', enum: ['top', 'nextTask'] },
 };
 
 /** which tree a bag name belongs to, for building a config path or looking up its node-keys table */

@@ -195,7 +195,7 @@ export function resolveCardTreeRow(
 }
 
 // the card-tree settings resolvedSettingsForCard resolves per rendered card type
-const CARD_TREE_KEYS: SettingsCascadeKey[] = ['showLinetagsInHeadlines', 'autoExpandFocusedNote', 'showLineNumbers', 'clockMode'];
+const CARD_TREE_KEYS: SettingsCascadeKey[] = ['showLinetagsInHeadlines', 'autoExpandFocusedNote', 'showLineNumbers', 'clockMode', 'bodyDisplay'];
 
 /**
  * A settings object with every card-tree key replaced by its resolved value for `card_type`'s own
@@ -228,11 +228,11 @@ export function resolvedSettingsForCard(card_type: string, settings: Partial<Res
  * exempt because its settings reach every card, so changing one is a preference rather than a new type.
  *
  * Nothing calls this yet, and that is the honest state rather than an oversight. Every card setting homes
- * either at the root, where the rule is exempt by design, or (clockMode) at `agent`, a leaf with no
- * descendant to depart from, so a card drawer that mounted the offer would still mount a control no
- * shipped setting can reach. The predicate is kept and unit-tested because it is the half that is
- * genuinely structural: home one setting at `card` or `sticky`, each of which COULD grow a descendant,
- * and the answer is already right; wiring the drawer to it is then the only work left.
+ * either at the root, where the rule is exempt by design, or (bodyDisplay, clockMode) at `card` or `agent`,
+ * a leaf with no descendant to depart from, so a card drawer that mounted the offer would still mount a
+ * control no shipped setting can reach. The predicate is kept and unit-tested because it is the half that
+ * is genuinely structural: once a card type that has a setting homed on it grows a descendant, the answer
+ * is already right; wiring the drawer to it is then the only work left.
  */
 export function offersNewCardType(selected_node: string, key: SettingsCascadeKey, registry: CardRegistry = CARD_REGISTRY): boolean {
     const owner = owningCardNodeFor(key, registry);

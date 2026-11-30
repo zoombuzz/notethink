@@ -19,7 +19,8 @@ import type { ResolvedSettingsCascade, SettingsCascadeKey } from "../../../types
 import styles from "../../ViewRenderer.module.scss";
 import SettingsRow from "../SettingsRow";
 import { viewTypeLabel } from "../viewTypeLabel";
-import { CARD_SETTING_ROWS, cardRowsForNode, divergedCountLabel, orderRowsByOwner, settingRowLabel, type SettingRowDef, type SettingRowValues } from "../settingRows";
+import { BODY_DISPLAY_DEFAULT, BODY_DISPLAYS, type BodyDisplay } from "../../../lib/noteops";
+import { CARD_SETTING_ROWS, bodyDisplayLabel, cardRowsForNode, divergedCountLabel, orderRowsByOwner, settingRowLabel, type SettingRowDef, type SettingRowValues } from "../settingRows";
 import CoordinatorPanel from "../coordinators/CoordinatorPanel";
 import DrawerTree, { type DrawerTreeNode } from "./DrawerTree";
 
@@ -107,13 +108,33 @@ function ClockModeControl(props: { value: unknown; onChange: (mode: AgentClockMo
     );
 }
 
+/** the body display select: where a clipped card body opens, labelled by bodyDisplayLabel */
+function BodyDisplayControl(props: { value: unknown; onChange: (mode: BodyDisplay) => void }): React.ReactElement {
+    const value: BodyDisplay = BODY_DISPLAYS.includes(props.value as BodyDisplay) ? props.value as BodyDisplay : BODY_DISPLAY_DEFAULT;
+    return (
+        <select
+            className={styles.settingsSelect}
+            data-testid="setting-control-bodyDisplay"
+            value={value}
+            aria-label={settingRowLabel('bodyDisplay')}
+            onChange={(e) => props.onChange(e.target.value as BodyDisplay)}
+        >
+            {BODY_DISPLAYS.map(mode => (
+                <option key={mode} value={mode}>{bodyDisplayLabel(mode)}</option>
+            ))}
+        </select>
+    );
+}
+
 /**
- * The third column's control for one card row: a checkbox for every boolean setting, and the clock
- * mode select for `clockMode` - the extension point a future card setting needing its own select
+ * The third column's control for one card row: a checkbox for every boolean setting, and a select for
+ * `clockMode` and `bodyDisplay` - the extension point a future card setting needing its own select
  * adds a case to, not a shape to collapse into a bare checkbox.
  */
 function CardRowControl(props: CardRowControlProps): React.ReactElement {
     switch (props.def.control) {
+        case 'bodyDisplay':
+            return <BodyDisplayControl value={props.value} onChange={(mode) => props.onChange(props.def, mode)} />;
         case 'clockMode':
             return <ClockModeControl value={props.value} onChange={(mode) => props.onChange(props.def, mode)} />;
         case 'checkbox':

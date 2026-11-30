@@ -598,6 +598,7 @@ describe('resolvedSettingsFromCascade - unpacking the wire payload into the flat
         expect(resolved.groupBy).toBe('auto');
         expect(resolved.orientation).toBe('columns');
         expect(resolved.clockMode).toBe('active');
+        expect(resolved.bodyDisplay).toBe('top');
         expect(resolved.viewUserTypes).toEqual([]);
         expect(resolved.viewOverrides).toEqual({});
     });
@@ -609,9 +610,10 @@ describe('resolvedSettingsFromCascade - unpacking the wire payload into the flat
     });
 
     it('reads each card-homed key off its own home node in the cards bag', () => {
-        const resolved = resolvedSettingsFromCascade(wire({ cards: { allcards: { cardType: 'sticky' }, agent: { clockMode: 'span' } } }));
+        const resolved = resolvedSettingsFromCascade(wire({ cards: { allcards: { cardType: 'sticky' }, agent: { clockMode: 'span' }, card: { bodyDisplay: 'nextTask' } } }));
         expect(resolved.cardType).toBe('sticky');
         expect(resolved.clockMode).toBe('span');
+        expect(resolved.bodyDisplay).toBe('nextTask');
     });
 
     it('derives viewUserTypes and viewOverrides from the views bag, keeping the two apart', () => {

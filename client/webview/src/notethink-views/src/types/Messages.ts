@@ -381,6 +381,7 @@ export const CASCADE_SETTING_KEYS = [
     'animateTransitions',
     'defaultCardType',
     'clockMode',
+    'bodyDisplay',
     'watchUnopenedFilesInViewer',
     'openNewEditorIfNoneOpen',
     'includeFilter',
@@ -446,6 +447,7 @@ export interface ResolvedSettingsCascade {
     animateTransitions: boolean;
     defaultCardType: string;
     clockMode: 'span' | 'active' | 'sinceStart';
+    bodyDisplay: 'top' | 'nextTask';
     watchUnopenedFilesInViewer: boolean;
     openNewEditorIfNoneOpen: boolean;
     includeFilter: string;

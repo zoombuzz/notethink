@@ -1,6 +1,6 @@
 import Debug from "debug";
 import { useCallback, useLayoutEffect, useState } from "react";
-import { findBodyItemElement, findFirstIncompleteTaskSeq } from "../../../lib/noteops";
+import { BODY_DISPLAY_DEFAULT, findBodyItemElement, findFirstIncompleteTaskSeq, type BodyDisplay } from "../../../lib/noteops";
 import type { MdastNode, NoteProps } from "../../../types/NoteProps";
 
 const debug = Debug("nodejs:notethink-views:useMarkdownNoteBodyScroll");
@@ -26,6 +26,7 @@ export interface UseMarkdownNoteBodyScrollArgs {
     children_body: Array<NoteProps | MdastNode> | undefined;
     body_raw: string | undefined;
     caret_offset: number | undefined;
+    body_display?: BodyDisplay;
 }
 
 /**
@@ -35,13 +36,16 @@ export interface UseMarkdownNoteBodyScrollArgs {
  * actually is.
  *
  * One layout effect, in precedence order, resets to 0 when unclipped, frames a focused caret target
- * outside the visible window, or falls back to the first incomplete task; sharing one effect keeps the
- * task-aware branch from re-firing and stomping a caret position the caret-aware branch left alone.
+ * outside the visible window, or falls back to the body display: the top of the body under `top`, the
+ * first incomplete task under `nextTask`. Only the body's own scrollTop is written, never the page's.
+ * Sharing one effect keeps the task-aware branch from re-firing and stomping a caret position the
+ * caret-aware branch left alone.
  * first_incomplete_seq is deliberately not memoised: seq is reassigned on every re-parse, so a
  * content-keyed cache could resolve a stale seq to the wrong note in the same card.
  */
 export function useMarkdownNoteBodyScroll(args: UseMarkdownNoteBodyScrollArgs): MarkdownNoteBodyScrollState {
     const { body_ref, should_clip, focused, children_body, body_raw, caret_offset } = args;
+    const body_display = args.body_display ?? BODY_DISPLAY_DEFAULT;
     const [scrolled_top, setScrolledTop] = useState(0);
     const [at_bottom, setAtBottom] = useState(false);
     const applyBodyScroll = useCallback((scroll_to: number): void => {
@@ -54,7 +58,7 @@ export function useMarkdownNoteBodyScroll(args: UseMarkdownNoteBodyScrollArgs): 
         setScrolledTop(el.scrollTop);
         setAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - AT_BOTTOM_TOLERANCE_PX);
     }, [body_ref]);
-    const first_incomplete_seq = findFirstIncompleteTaskSeq(children_body ?? []);
+    const first_incomplete_seq = body_display === 'nextTask' ? findFirstIncompleteTaskSeq(children_body ?? []) : undefined;
     useLayoutEffect(() => {
         const el = body_ref.current;
         if (!el) { return; }
@@ -84,6 +88,6 @@ export function useMarkdownNoteBodyScroll(args: UseMarkdownNoteBodyScrollArgs): 
         }
         applyBodyScroll(task_el ? Math.max(0, task_el.offsetTop - SCROLL_CONTEXT_PX) : 0);
         // body_raw is not read above; it re-runs the framing when the body DOM this measures changes under it
-    }, [should_clip, focused, caret_offset, first_incomplete_seq, body_raw, applyBodyScroll]);
+    }, [should_clip, focused, caret_offset, first_incomplete_seq, body_display, body_raw, applyBodyScroll]);
     return { scrolled_top, at_bottom };
 }

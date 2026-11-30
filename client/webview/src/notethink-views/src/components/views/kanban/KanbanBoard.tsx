@@ -137,7 +137,8 @@ export default function KanbanBoard(boardProps: KanbanBoardProps): ReactElement 
                                         view,
                                         handlers,
                                         dragDisabled,
-                                        card_height: board.cardHeight,
+                                        card_height: groups_side_by_side ? undefined : board.cardHeight,
+                                        body_height: groups_side_by_side ? board.cardHeight : undefined,
                                         card_widths: board.cardWidths,
                                     })), board_lines.slots[i], true, board_lines.drags[i])}
                                     {provided_drop.placeholder}

@@ -225,6 +225,7 @@ describe('MarkdownNote', () => {
         try {
             // flatten listItems as direct children so mock GenericNote renders them in DOM
             const note = makeNote({
+                display_options: { parent_context_seq: PARENT_SEQ, settings: { bodyDisplay: 'nextTask' } },
                 children_body: [
                     makeListItem(3, true),
                     makeListItem(4, true),
@@ -237,6 +238,29 @@ describe('MarkdownNote', () => {
             if (body) { simulateOverflow(body as HTMLElement, 500, 200); }
             const buttons = screen.getAllByRole('button', { name: /show more/i });
             expect(buttons.length).toBe(2);
+        } finally {
+            if (original_offset_top) {
+                Object.defineProperty(HTMLElement.prototype, 'offsetTop', original_offset_top);
+            } else {
+                delete (HTMLElement.prototype as Record<string, unknown>).offsetTop;
+            }
+        }
+    });
+
+    it('opens at the top by default, so completed tasks above the next one draw no top bar', async () => {
+        const original_offset_top = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop');
+        Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+            configurable: true,
+            get() { return this.getAttribute?.('data-seq') === '6' ? 200 : 0; },
+        });
+        try {
+            const note = makeNote({
+                children_body: [makeListItem(3, true), makeListItem(4, true), makeListItem(5, true), makeListItem(6, false)],
+            });
+            const { container } = render(<MarkdownNote {...note} />);
+            const body = container.querySelector('[class*="body"]');
+            if (body) { simulateOverflow(body as HTMLElement, 500, 200); }
+            expect(screen.getAllByRole('button', { name: /show more/i }).length).toBe(1);
         } finally {
             if (original_offset_top) {
                 Object.defineProperty(HTMLElement.prototype, 'offsetTop', original_offset_top);

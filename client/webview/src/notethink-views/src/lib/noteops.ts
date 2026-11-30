@@ -418,6 +418,11 @@ export function calculateTextChangesForCheckbox(note: NoteProps, action_is_check
     return [];
 }
 
+// what a clipped card body opens at: the top of the story, or the first incomplete task
+export const BODY_DISPLAYS = ['top', 'nextTask'] as const;
+export type BodyDisplay = typeof BODY_DISPLAYS[number];
+export const BODY_DISPLAY_DEFAULT: BodyDisplay = 'top';
+
 /**
  * Find the seq of the first incomplete task (listItem with checked === false)
  * in a note's children_body tree. Returns undefined if no incomplete task found.

@@ -92,8 +92,9 @@ export function medianCardArea(cards: CardBox[]): number {
 
 /**
  * The height a card of `card_width` lands at when it hits the target ratio, which is what both
- * orientations aim every card at. Side by side it is the shape of the card itself: a card holding more
- * than fits clips its own body to reach it, and one holding less is left short. Stacked it is the single
+ * orientations aim at. Side by side it is the height of each card's body: a body holding more than fits
+ * is clipped to it, one holding less is left short, and the card stands taller by its own title and
+ * linetags. Stacked it is the whole-card height, the single
  * height a whole row shares - the same rule read along the other axis - and each card's width is solved
  * back out of it.
  */

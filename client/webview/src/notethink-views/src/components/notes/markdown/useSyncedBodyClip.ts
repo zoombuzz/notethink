@@ -8,6 +8,7 @@ export interface SyncedBodyClipPolicy {
     focused: boolean | undefined;
     manually_expanded: boolean;
     card_target_height: number | undefined;
+    body_target_height: number | undefined;
 }
 
 /**
@@ -29,7 +30,7 @@ export function useSyncedBodyClip(body_ref: React.RefObject<HTMLDivElement | nul
         if (!el || !policy.is_top_level || policy.is_dragging) { return; }
         if (el.offsetWidth === 0) { return; }
         // called rather than copied: a private copy here erased the clip the render had just set
-        const max_h = bodyClipHeight(el, policy.card_target_height);
+        const max_h = bodyClipHeight(el, policy.card_target_height, policy.body_target_height);
         const clip = el.scrollHeight > max_h && (policy.auto_expand ? !policy.focused : !policy.manually_expanded);
         const max_height = clip ? `${max_h}px` : '';
         const overflow = clip ? 'hidden' : '';

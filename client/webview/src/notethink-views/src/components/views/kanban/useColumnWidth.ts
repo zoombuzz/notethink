@@ -33,8 +33,9 @@ const CARD_ID_ATTRIBUTE = 'data-column-card-id';
  * What one solve produces, in px.
  * - column: the group's width when the groups run side by side, after the fit-or-fill rule
  * - card: the card's own width when the groups are stacked, which is the row's height over the ratio
- * - height: the height every card aims at: the drawn group width times the ratio side by side, the row
- *   height less the group's padding stacked
+ * - height: the height the board aims at: the drawn group width times the ratio side by side, where it is
+ *   the height of each card's body, and the row height less the group's padding stacked, where it is the
+ *   height of the whole card
  * - cardWidths: the width each card needs to stand `height` tall, keyed by card id, for a stacked group
  */
 export interface SolvedWidths {
@@ -220,15 +221,16 @@ function useColumnWidth(
  *
  * Both orientations size a card by the ratio - what differs is which of its two dimensions the breadth
  * pins. Side by side, the breadth is the group's width, so one number serves the whole board and the ratio
- * decides how tall a card stands in it: a card with more to say than that height allows clips its own body
- * to reach it, and one with less simply stays short. Stacked, the breadth is the row's height, which is the
- * same rule read along the other axis and cannot be one width: a card's width has to be solved from its own
- * text, or the row ends up as tall as its longest card with every other card floating in the gap.
+ * decides how tall a card's body stands: a body with more to say than that height allows is clipped to it,
+ * and one with less simply stays short, while the card's own title and linetags add to that height.
+ * Stacked, the breadth is the row's height, which is the same rule read along the other axis and cannot
+ * be one width: a card's width has to be solved from its own text, or the row ends up as tall as its
+ * longest card with every other card floating in the gap.
  *
  * The per-card widths are custom properties on the cards themselves, so the board's own value stays as
  * the fallback for a card added since the last measurement. The height is one number for the whole board,
- * and it is handed to the card rather than set on it, because a card already owns a clip of its own and
- * an outer cap only fights it.
+ * and it is handed to the card rather than set on it (as the body's target side by side, the card's own
+ * stacked), because a card already owns a clip of its own and an outer cap only fights it.
  */
 export interface BoardWidths {
     style: CSSProperties | undefined;

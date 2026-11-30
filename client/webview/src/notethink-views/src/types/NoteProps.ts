@@ -19,7 +19,8 @@ export type NoteClickHandler = (event: MouseEvent<HTMLElement>, note: NoteProps 
  * - parent_context_id / parent_context_seq: the note-hierarchy scope this view opens at. The id is the persisted half (a stable_id from a drill-in or breadcrumb click, else the authored nt_breadcrumb_last headline label) and is re-resolved against the current tree by resolveParentContextNote on every render; the seq is the resolved result, derived per render and never persisted
  * - settings: the resolved settings cascade, stamped by the composer from `resolvedSettingsFromCascade` (viewregistryops.ts) unpacking the single settingsCascade message the extension pushes; field names mirror ResolvedSettingsCascade in types/Messages.ts one for one, minus that shape's three aggregate fields. No per-view settings tier is layered over it, so a value read here is the value VS Code configuration resolved
  * - groupBy: the group axis a grouped view groups by; GenericView resolves each per-view key (groupBy, orientation, lineBreadth, groupDisplay, groupOrder) for the rendered view's own chain before stamping it here, so a kanban board carrying its own value in viewOverrides reads it under this same flat field
- * - showLinetagsInHeadlines / autoExpandFocusedNote / showLineNumbers / clockMode: card-drawn settings, resolved the same way for the rendered note's own card type before GenericNote stamps them here, so a sticky carrying its own value in cardOverrides reads it under this same flat field
+ * - showLinetagsInHeadlines / autoExpandFocusedNote / showLineNumbers / clockMode / bodyDisplay: card-drawn settings, resolved the same way for the rendered note's own card type before GenericNote stamps them here, so a sticky carrying its own value in cardOverrides reads it under this same flat field
+ * - body_target_height: the height a clipped body aims at, which a column group passes in place of card_target_height so a card stands as tall as its own chrome plus that body; a group never passes both
  * - groupDisplay: each group's order and visibility; absent means the natural (derived) order with every group shown, which is how the cascade's empty array arrives here. A group whose entry carries `shown: false` is dropped from both Kanban and Line view
  * - groupOrder: how the groups are ordered - `custom` reads groupDisplay's own order, the other modes recompute it from the live notes on every render, `newestFirst` and `newestLast` from each card's ordering timestamp as its card type defines it
  * - view_expanded_ids: stable_ids of the notes the user manually expanded past their clip height, newest last and capped by nextExpandedIds so the persisted list cannot grow without bound; the manual override layer under autoExpandFocusedNote, and the reason expansion outlives a remount
@@ -46,6 +47,7 @@ export interface NoteDisplayOptions {
         animateTransitions?: boolean;
         defaultCardType?: string;
         clockMode?: 'span' | 'active' | 'sinceStart';
+        bodyDisplay?: 'top' | 'nextTask';
         watchUnopenedFilesInViewer?: boolean;
         openNewEditorIfNoneOpen?: boolean;
         includeFilter?: string;
@@ -82,6 +84,7 @@ export interface NoteDisplayOptions {
     maxNotesPerFile?: number;
     additional_classes?: string[];
     card_target_height?: number;
+    body_target_height?: number;
     provided?: {
         draggableProps?: Record<string, unknown>;
         dragHandleProps?: Record<string, unknown>;

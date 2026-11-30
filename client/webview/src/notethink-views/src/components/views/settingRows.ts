@@ -3,6 +3,7 @@ import { CARD_REGISTRY, DEFAULT_CARD_TYPE, cardChainOf, type CardRegistry } from
 import { DEFAULT_CARD_RATIO, DEFAULT_LINE_BREADTH } from "./kanban/columnwidthops";
 import { NODE_GLOBAL, SETTING_HOMES, VIEW_REGISTRY, chainOf, type ViewRegistry } from "../../lib/viewregistryops";
 import { AGENT_CLOCK_MODE_DEFAULT } from "../../lib/agentactivityops";
+import { BODY_DISPLAY_DEFAULT, type BodyDisplay } from "../../lib/noteops";
 import { GROUP_ORDER_DEFAULT } from "../../lib/grouporderops";
 import type { SettingsCascadeKey } from "../../types/Messages";
 
@@ -17,7 +18,7 @@ import type { SettingsCascadeKey } from "../../types/Messages";
  * are persisted state with no control of their own. These tables are therefore the row spec, and
  * `SETTING_HOMES` decides where each row lands.
  */
-export type SettingControlKind = 'checkbox' | 'groupBy' | 'orientation' | 'groupDisplay' | 'groupOrder' | 'cardRatio' | 'cardType' | 'breadth' | 'clockMode';
+export type SettingControlKind = 'checkbox' | 'groupBy' | 'orientation' | 'groupDisplay' | 'groupOrder' | 'cardRatio' | 'cardType' | 'breadth' | 'clockMode' | 'bodyDisplay';
 
 /**
  * One declared row.
@@ -68,12 +69,15 @@ export const VIEW_SETTING_ROWS: SettingRowDef[] = [
  * home on the card tree and appear on the card tab alone. The first three home at `allcards` (every
  * card type), stored at `cards.allcards.<key>`. `clockMode` homes at `agent` specifically, the first
  * card setting to home below the root, so it appears only when the agent card type is selected; its bag
- * entry is `cards.agent.clockMode`.
+ * entry is `cards.agent.clockMode`. `bodyDisplay` homes at `card` alone, since stickies and agent cards
+ * draw no story body, so it appears only when the card type is selected; its bag entry is
+ * `cards.card.bodyDisplay`.
  */
 export const CARD_SETTING_ROWS: SettingRowDef[] = [
     { key: 'showLinetagsInHeadlines', control: 'checkbox', fallback: false },
     { key: 'autoExpandFocusedNote', control: 'checkbox', fallback: false },
     { key: 'showLineNumbers', control: 'checkbox', fallback: false },
+    { key: 'bodyDisplay', control: 'bodyDisplay', fallback: BODY_DISPLAY_DEFAULT },
     { key: 'clockMode', control: 'clockMode', fallback: AGENT_CLOCK_MODE_DEFAULT },
 ];
 
@@ -99,7 +103,7 @@ export function settingRowLabel(key: SettingsCascadeKey, orientation?: unknown):
         case 'groupBy': return l10n.t('Group by');
         case 'groupDisplay': return l10n.t('Group display');
         case 'groupOrder': return l10n.t('Group order');
-        case 'cardRatio': return l10n.t('Target card ratio');
+        case 'cardRatio': return l10n.t('Target body ratio');
         case 'animateTransitions': return l10n.t('Animate passive transitions');
         case 'defaultCardType': return l10n.t('Default card type');
         case 'orientation': return l10n.t('Orientation');
@@ -110,6 +114,7 @@ export function settingRowLabel(key: SettingsCascadeKey, orientation?: unknown):
         case 'watchUnopenedFilesInViewer': return l10n.t('Watch unopened files in viewer');
         case 'openNewEditorIfNoneOpen': return l10n.t('Open a new editor if none is open');
         case 'clockMode': return l10n.t('Clock mode');
+        case 'bodyDisplay': return l10n.t('Body display');
         default: return key;
     }
 }
@@ -143,9 +148,9 @@ export function viewRowsForNode(node_id: string, registry: ViewRegistry = VIEW_R
 
 /**
  * The rows the card pane lists for a selected card node, banded by home exactly as the view pane's rows
- * are. Three of the four card rows home at `allcards`, so they appear whichever card node is selected;
- * `clockMode` homes at `agent` and so appears only there, the chain filter earning its place for the
- * first time on this axis.
+ * are. Three of the card rows home at `allcards`, so they appear whichever card node is selected;
+ * `bodyDisplay` homes at `card` and `clockMode` at `agent`, so each appears only under its own node, the
+ * chain filter earning its place on this axis.
  */
 export function cardRowsForNode(node_id: string, registry: CardRegistry = CARD_REGISTRY): SettingRowDef[] {
     return rowsBandedByHome(CARD_SETTING_ROWS, cardChainOf(node_id, registry));
@@ -173,4 +178,9 @@ export function orderRowsByOwner<T extends { owner_id: string | undefined }>(row
 /** the rows belonging to no view type, listed under the view pane's Global settings heading with no pill */
 export function globalSettingRows(): SettingRowDef[] {
     return VIEW_SETTING_ROWS.filter(def => rowHome(def) === NODE_GLOBAL);
+}
+
+/** a body display's name, for the card drawer's select */
+export function bodyDisplayLabel(mode: BodyDisplay): string {
+    return mode === 'nextTask' ? l10n.t('Next task') : l10n.t('Top');
 }

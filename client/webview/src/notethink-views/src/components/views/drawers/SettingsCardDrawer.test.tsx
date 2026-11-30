@@ -76,7 +76,7 @@ describe('SettingsCardDrawer tree', () => {
         const settings = Object.fromEntries(CARD_SETTING_ROWS.map(def => [def.key, undefined]));
         renderDrawer({ settings });
         expect(screen.getByTestId('card-node-count-allcards')).toHaveTextContent('(3)');
-        expect(screen.getByTestId('card-node-count-card')).toHaveTextContent('(0)');
+        expect(screen.getByTestId('card-node-count-card')).toHaveTextContent('(1)');
         expect(screen.getByTestId('card-node-count-sticky')).toHaveTextContent('(0)');
     });
 
@@ -100,13 +100,15 @@ describe('SettingsCardDrawer rows', () => {
         jest.clearAllMocks();
     });
 
-    it('lists the three card-drawn settings, each pilled to the type that owns it', () => {
+    it('lists the card-drawn settings of the selected card type, each pilled to the type that owns it', () => {
         renderDrawer();
         expect(renderedRowKeys()).toEqual([
+            'bodyDisplay',
             'showLinetagsInHeadlines',
             'autoExpandFocusedNote',
             'showLineNumbers',
         ]);
+        expect(screen.getByTestId('setting-pill-bodyDisplay')).toHaveTextContent('Card');
         expect(screen.getByTestId('setting-pill-showLinetagsInHeadlines')).toHaveTextContent('All cards');
         expect(screen.getByTestId('setting-pill-showLineNumbers')).toHaveTextContent('All cards');
     });
@@ -128,12 +130,16 @@ describe('SettingsCardDrawer rows', () => {
         expect(screen.queryByTestId('global-settings-heading')).not.toBeInTheDocument();
     });
 
-    it('keeps every root-homed row when a concrete card is selected, but shows the agent-homed row only from agent', () => {
+    it('keeps every root-homed row when a concrete card is selected, but shows each node-homed row only from its own node', () => {
         renderDrawer();
         fireEvent.click(screen.getByTestId('card-node-sticky'));
-        expect(renderedRowKeys()).toHaveLength(CARD_SETTING_ROWS.length - 1);
+        expect(renderedRowKeys()).toEqual(['showLinetagsInHeadlines', 'autoExpandFocusedNote', 'showLineNumbers']);
         fireEvent.click(screen.getByTestId('card-node-agent'));
-        expect(renderedRowKeys()).toHaveLength(CARD_SETTING_ROWS.length);
+        expect(renderedRowKeys()).toHaveLength(CARD_SETTING_ROWS.length - 1);
+        expect(renderedRowKeys()).toContain('clockMode');
+        fireEvent.click(screen.getByTestId('card-node-card'));
+        expect(renderedRowKeys()).toHaveLength(CARD_SETTING_ROWS.length - 1);
+        expect(renderedRowKeys()).toContain('bodyDisplay');
     });
 
     it('marks every diverged row with an M and tallies exactly the marked rows', () => {
@@ -161,11 +167,21 @@ describe('SettingsCardDrawer rows', () => {
     it('falls back to each setting built-in default before the first cascade arrives', () => {
         renderDrawer({ settings: {} });
         for (const def of CARD_SETTING_ROWS) {
-            if (def.key === 'clockMode') { continue; }
+            if (def.key === 'clockMode' || def.key === 'bodyDisplay') { continue; }
             expect(screen.getByTestId(`setting-control-${def.key}`)).not.toBeChecked();
         }
+        expect(screen.getByTestId('setting-control-bodyDisplay')).toHaveValue('top');
         fireEvent.click(screen.getByTestId('card-node-agent'));
         expect(screen.getByTestId('setting-control-clockMode')).toHaveValue('active');
+    });
+
+    it('offers Top and Next task in the Body display select and writes the choice to the card cell', () => {
+        const on_setting_change = jest.fn();
+        renderDrawer({ onSettingChange: on_setting_change, settings: { bodyDisplay: 'top' } });
+        const select = screen.getByTestId('setting-control-bodyDisplay') as HTMLSelectElement;
+        expect(Array.from(select.options).map(option => [option.value, option.textContent])).toEqual([['top', 'Top'], ['nextTask', 'Next task']]);
+        fireEvent.change(select, { target: { value: 'nextTask' } });
+        expect(on_setting_change).toHaveBeenCalledWith('cards', { sets: [{ node_id: 'card', key: 'bodyDisplay', value: 'nextTask' }] });
     });
 
     /*
@@ -175,7 +191,7 @@ describe('SettingsCardDrawer rows', () => {
      * that is what is asserted - against the view drawer's own testids, which do exist and are mounted
      * there, so the check fails the day one is copied across without the rest of the machinery.
      */
-    it('mounts no minting UI, because every card setting homes at the root where the offer rule is exempt', () => {
+    it('mounts no minting UI, because no card setting homes above a type that has a descendant to depart from', () => {
         renderDrawer();
         fireEvent.click(screen.getByTestId('setting-control-showLineNumbers'));
         expect(screen.queryByTestId('new-view-type-offer')).not.toBeInTheDocument();

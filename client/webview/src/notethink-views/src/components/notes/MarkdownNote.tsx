@@ -32,7 +32,7 @@ export default memo(function MarkdownNote(props: NoteProps): ReactElement {
     const is_dragging = props.display_options?.provided?.draggableProps?.style !== undefined
         && props.display_options?.provided?.draggableProps?.style !== null
         && (props.display_options.provided.draggableProps.style as Record<string, unknown>).position === 'fixed';
-    const overflow_state = useMarkdownNoteOverflow(body_ref, is_top_level, props.display_options?.card_target_height);
+    const overflow_state = useMarkdownNoteOverflow(body_ref, is_top_level, props.display_options?.card_target_height, props.display_options?.body_target_height);
     // manual expand lives in the view's view_expanded_ids keyed by stable_id, surviving a remount but resetting on a rename
     const manually_expanded = isNoteManuallyExpanded(props);
     const auto_expand = props.display_options?.settings?.autoExpandFocusedNote;
@@ -46,7 +46,7 @@ export default memo(function MarkdownNote(props: NoteProps): ReactElement {
     if (!is_dragging) { clip_lock_ref.current = should_clip_base; }
     const should_clip = is_dragging ? clip_lock_ref.current : should_clip_base;
     // settle the clip geometry synchronously, before the kanban FLIP host samples positions
-    useSyncedBodyClip(body_ref, { is_top_level, is_dragging, auto_expand, focused: props.focused, manually_expanded, card_target_height: props.display_options?.card_target_height });
+    useSyncedBodyClip(body_ref, { is_top_level, is_dragging, auto_expand, focused: props.focused, manually_expanded, card_target_height: props.display_options?.card_target_height, body_target_height: props.display_options?.body_target_height });
     const { scrolled_top, at_bottom } = useMarkdownNoteBodyScroll({
         body_ref,
         should_clip,
@@ -54,6 +54,7 @@ export default memo(function MarkdownNote(props: NoteProps): ReactElement {
         children_body: props.children_body,
         body_raw: props.body_raw,
         caret_offset: props.display_options?.caret_offset as number | undefined,
+        body_display: props.display_options?.settings?.bodyDisplay,
     });
     // memoized to limit markdown parsing; strips linetag link nodes from MDAST since visible badges are appended separately
     const memoized_headline = useMemo(() => {
@@ -172,6 +173,9 @@ export function areMarkdownNotePropsEqual(prev: NoteProps, next: NoteProps): boo
     if (!arraysEqual(prev.display_options?.selected_seqs, next.display_options?.selected_seqs)) { return false; }
     // a group's target height lands after the first measurement, so ignoring its change would keep the body first rendered
     if (prev.display_options?.card_target_height !== next.display_options?.card_target_height) { return false; }
+    if (prev.display_options?.body_target_height !== next.display_options?.body_target_height) { return false; }
+    // the framing re-runs on a changed body display, so ignoring it would leave every clipped card framed as before
+    if (prev.display_options?.settings?.bodyDisplay !== next.display_options?.settings?.bodyDisplay) { return false; }
     // provided changes during drag (draggableProps.style carries transform), so compare what the bags hold, not their identity
     if (!providedPropsEqual(prev.display_options?.provided?.draggableProps, next.display_options?.provided?.draggableProps)) { return false; }
     if (!providedPropsEqual(prev.display_options?.provided?.dragHandleProps, next.display_options?.provided?.dragHandleProps)) { return false; }

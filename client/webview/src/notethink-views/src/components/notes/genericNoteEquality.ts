@@ -70,6 +70,7 @@ export function genericNoteAreEqual(prev: NoteProps, next: NoteProps): boolean {
         if (includesSeq(prev_do?.selected_seqs, prev.seq) !== includesSeq(next_do?.selected_seqs, next.seq)) { return false; }
     }
     if (prev_do?.card_target_height !== next_do?.card_target_height) { return false; }
+    if (prev_do?.body_target_height !== next_do?.body_target_height) { return false; }
     if (prev_do?.settings !== next_do?.settings) { return false; }
     if (prev_do?.deepest?.selectable_level !== next_do?.deepest?.selectable_level) { return false; }
     if (prev_do?.caret_offset !== next_do?.caret_offset) { return false; }

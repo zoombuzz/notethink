@@ -98,11 +98,12 @@ describe('settingRows - the view pane', () => {
 
 describe('settingRows - the card pane', () => {
 
-    it('declares the four card-drawn settings and nothing the view pane also claims', () => {
+    it('declares the five card-drawn settings and nothing the view pane also claims', () => {
         expect(CARD_SETTING_ROWS.map(def => def.key)).toEqual([
             'showLinetagsInHeadlines',
             'autoExpandFocusedNote',
             'showLineNumbers',
+            'bodyDisplay',
             'clockMode',
         ]);
         const view_keys = VIEW_SETTING_ROWS.map(def => def.key);
@@ -112,18 +113,18 @@ describe('settingRows - the card pane', () => {
     });
 
     it('homes every card row on the card tree, so no view chain can surface one', () => {
-        expect(CARD_SETTING_ROWS.map(rowHome)).toEqual(['allcards', 'allcards', 'allcards', 'agent']);
+        expect(CARD_SETTING_ROWS.map(rowHome)).toEqual(['allcards', 'allcards', 'allcards', 'card', 'agent']);
         for (const node_id of ['kanban', 'line', 'grouped', 'document', 'root']) {
             expect(keysFor(node_id)).toEqual(expect.not.arrayContaining(CARD_SETTING_ROWS.map(def => def.key)));
         }
     });
 
-    it('lists every root-homed row whichever card node is selected, but the agent-homed row only from agent', () => {
+    it('lists every root-homed row whichever card node is selected, but each node-homed row only from its own node', () => {
         const root_rows = ['showLinetagsInHeadlines', 'autoExpandFocusedNote', 'showLineNumbers'];
         expect(cardKeysFor('allcards')).toEqual(root_rows);
-        expect(cardKeysFor('card')).toEqual(root_rows);
+        expect(cardKeysFor('card')).toEqual(['bodyDisplay', ...root_rows]);
         expect(cardKeysFor('sticky')).toEqual(root_rows);
-        // most-specific-first: clockMode is pilled to agent itself, deeper than the root rows' All cards pill
+        // most-specific-first: bodyDisplay and clockMode are pilled to their own node, deeper than the root rows' All cards pill
         expect(cardKeysFor('agent')).toEqual(['clockMode', ...root_rows]);
     });
 

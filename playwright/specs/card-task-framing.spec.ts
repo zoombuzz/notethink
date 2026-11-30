@@ -5,8 +5,10 @@ import { sendCommand } from '../helpers/send-command';
 import { simulateSelectionChanged, simulateSelectionCleared } from '../helpers/simulate-selection';
 
 /*
- * A clipped story card frames its first incomplete task rather than its top, with a little completed
- * context above it (useMarkdownNoteBodyScroll's SCROLL_CONTEXT_PX).
+ * A clipped story card opens at the top of its body by default, and under the Body display setting "Next
+ * task" frames its first incomplete task instead, with a little completed context above it
+ * (useMarkdownNoteBodyScroll's SCROLL_CONTEXT_PX). A focused caret in a hidden line frames that line under
+ * either value.
  *
  * The regression this guards: the hook cached the task's `seq` behind a `body_raw` key, but
  * mergeAggregateRoot renumbers `seq` globally on every merge. An edit to ANY other file in the folder
@@ -45,6 +47,25 @@ async function taskOffsetFromBodyTop(page: Page, task_text: string): Promise<num
     }, task_text);
 }
 
+// choose what a clipped body opens at, in the card's own settings cell, and publish it as a reopened window would
+async function setBodyDisplay(page: Page, value: string): Promise<void> {
+    await page.evaluate((display) => {
+        const harness = window as unknown as { __nt_settings: { workspace: { cards: Record<string, Record<string, unknown>> } }; __nt_publishSettings: () => void };
+        harness.__nt_settings.workspace.cards.card = { ...harness.__nt_settings.workspace.cards.card, bodyDisplay: display };
+        harness.__nt_publishSettings();
+    }, value);
+}
+
+// the clipped body's own scrollTop, which is the only thing that scrolls here
+async function bodyScrollTop(page: Page, task_text: string): Promise<number | null> {
+    return page.evaluate((text) => {
+        const el = Array.from(document.querySelectorAll('div')).find((d) => {
+            return getComputedStyle(d).overflow === 'hidden' && d.style.maxHeight !== '' && (d.textContent || '').includes(text);
+        });
+        return el ? el.scrollTop : null;
+    }, task_text);
+}
+
 async function setupFolderBoard(page: Page, other_fixture: string): Promise<void> {
     await injectMultipleDocsFromFixtures(page, [
         { fixture: STORY_FIXTURE, doc_path: STORY_DOC, relative_path: 'zulu/todo.md' },
@@ -52,7 +73,7 @@ async function setupFolderBoard(page: Page, other_fixture: string): Promise<void
     ], { workspace_root: WORKSPACE_ROOT });
 }
 
-test.describe('Clipped card frames the first incomplete task', () => {
+test.describe('Clipped card with Body display set to Next task', () => {
 
     test.beforeEach(async ({ page }) => {
         // a narrow viewport keeps the card narrow, so the clip window is short and the framing is load-bearing
@@ -64,6 +85,7 @@ test.describe('Clipped card frames the first incomplete task', () => {
         await page.waitForSelector('[data-folder-mode="true"]');
         await sendCommand(page, 'setViewType', { viewType: 'kanban' });
         await page.waitForSelector('[role="columnheader"]', { timeout: 5000 });
+        await setBodyDisplay(page, 'nextTask');
     });
 
     test('frames the first incomplete task, not the top of the story', async ({ page }) => {
@@ -82,5 +104,38 @@ test.describe('Clipped card frames the first incomplete task', () => {
         await simulateSelectionCleared(page, STORY_DOC);
 
         await expect.poll(() => taskOffsetFromBodyTop(page, FIRST_INCOMPLETE)).toBeCloseTo(SCROLL_CONTEXT_PX, -1);
+    });
+});
+
+test.describe('Clipped card with the default Body display', () => {
+
+    test.beforeEach(async ({ page }) => {
+        await page.setViewportSize({ width: 460, height: 1000 });
+        await page.goto('/playwright/harness/index.html');
+        await page.waitForSelector('[data-testid="NoteRenderer"]', { state: 'attached' });
+        await setupFolderBoard(page, 'task-framing-other.md');
+        await selectFolderMode(page);
+        await page.waitForSelector('[data-folder-mode="true"]');
+        await sendCommand(page, 'setViewType', { viewType: 'kanban' });
+        await page.waitForSelector('[role="columnheader"]', { timeout: 5000 });
+    });
+
+    test('opens at the top of the story, not at the first incomplete task', async ({ page }) => {
+        await expect.poll(() => bodyScrollTop(page, FIRST_INCOMPLETE)).toBe(0);
+        expect(await taskOffsetFromBodyTop(page, FIRST_INCOMPLETE)).toBeGreaterThan(SCROLL_CONTEXT_PX * 2);
+    });
+
+    test('re-frames a card already on screen when the setting changes, in both directions', async ({ page }) => {
+        await expect.poll(() => bodyScrollTop(page, FIRST_INCOMPLETE)).toBe(0);
+        await setBodyDisplay(page, 'nextTask');
+        await expect.poll(() => taskOffsetFromBodyTop(page, FIRST_INCOMPLETE)).toBeCloseTo(SCROLL_CONTEXT_PX, -1);
+        await setBodyDisplay(page, 'top');
+        await expect.poll(() => bodyScrollTop(page, FIRST_INCOMPLETE)).toBe(0);
+    });
+
+    test('still frames the line a focused caret sits in when it is hidden', async ({ page }) => {
+        await expect.poll(() => bodyScrollTop(page, FIRST_INCOMPLETE)).toBe(0);
+        await simulateSelectionChanged(page, STORY_DOC, fixtureOffsetOf(STORY_FIXTURE, FIRST_INCOMPLETE));
+        await expect.poll(async () => (await bodyScrollTop(page, FIRST_INCOMPLETE)) ?? 0).toBeGreaterThan(0);
     });
 });

@@ -38,7 +38,8 @@ function bodyBoxExtraHeight(body: HTMLElement): number {
  * about `card_target_height`: the render applied the new clip and the layout effect erased it on the same
  * frame, using a rule that had not been told. One function, both callers.
  */
-export function bodyClipHeight(body: HTMLElement, card_target_height?: number): number {
+export function bodyClipHeight(body: HTMLElement, card_target_height?: number, body_target_height?: number): number {
+    if (body_target_height !== undefined) { return Math.max(body_target_height - bodyBoxExtraHeight(body), MIN_CLIP_HEIGHT); }
     if (card_target_height === undefined) { return body.offsetWidth * HEIGHT_RATIO; }
     return Math.max(card_target_height - chromeHeightAround(body) - bodyBoxExtraHeight(body), MIN_CLIP_HEIGHT);
 }
@@ -58,24 +59,27 @@ export interface MarkdownNoteOverflowState {
  * the element has zero width (during initial layout or a hidden tab - leaving
  * the previous reading in place rather than collapsing max_height to 0).
  *
- * `card_target_height` inverts which dimension decides the clip, and is what a kanban group passes in,
- * whichever way its groups run. Left off, the body clips at its own width, so a card is about as tall as it
- * is wide and a group of them comes out even because they all share a width. Set, the body clips at
- * whatever is left of the target once this card's own chrome is taken off - so a card carrying three
- * linetags and a four-line headline gets a shorter body than its neighbour and the two still finish the
- * same height, which is what lands a card on the board's target ratio side by side and makes a stacked row
- * exactly one card tall. The chrome is measured rather than assumed, and is invariant under the clip it
- * produces (it is the card's height minus the body's), so the measurement settles in one pass.
+ * Two targets can decide the clip, and a kanban group passes one of them, never both. `body_target_height`
+ * is what columns pass: the body clips at exactly that height, so every clipped body in a group is the same
+ * height and a card with a long headline or many linetags stands taller by its own chrome. `card_target_height`
+ * is what rows pass: the body clips at whatever is left of the target once this card's own chrome is taken
+ * off, so a card carrying three linetags and a four-line headline gets a shorter body than its neighbour
+ * and the two finish the same height, which makes a stacked row exactly one card tall. The chrome is
+ * measured rather than assumed, and is invariant under the clip it produces (it is the card's height minus
+ * the body's), so the measurement settles in one pass. With neither, the body clips at its own width, so a
+ * card is about as tall as it is wide.
  *
  * Dependencies:
  * - body_ref: ref to the body DOM node; safe when null (no-op)
  * - is_top_level: only top-level notes clip; child notes report no overflow
- * - card_target_height: the height every card in this group is aiming at, when something is aiming them
+ * - card_target_height: the whole-card height every card in this group is aiming at, when rows aim them
+ * - body_target_height: the body height every card in this group clips at, when columns aim them
  */
 export function useMarkdownNoteOverflow(
     body_ref: React.RefObject<HTMLDivElement | null>,
     is_top_level: boolean,
     card_target_height?: number,
+    body_target_height?: number,
 ): MarkdownNoteOverflowState {
     const [overflow_state, setOverflowState] = useState<MarkdownNoteOverflowState>({ overflows: false, max_height: 0 });
     useEffect(() => {
@@ -88,7 +92,7 @@ export function useMarkdownNoteOverflow(
             if (getComputedStyle(el).position === 'fixed') { return; }
             const width = el.offsetWidth;
             if (width === 0) { return; }
-            const max_h = bodyClipHeight(el, card_target_height);
+            const max_h = bodyClipHeight(el, card_target_height, body_target_height);
             const naturally_overflows = el.scrollHeight > max_h;
             setOverflowState(prev => {
                 if (prev.overflows === naturally_overflows && prev.max_height === max_h) { return prev; }
@@ -99,6 +103,6 @@ export function useMarkdownNoteOverflow(
         observer.observe(el);
         check();
         return () => observer.disconnect();
-    }, [is_top_level, body_ref, card_target_height]);
+    }, [is_top_level, body_ref, card_target_height, body_target_height]);
     return overflow_state;
 }

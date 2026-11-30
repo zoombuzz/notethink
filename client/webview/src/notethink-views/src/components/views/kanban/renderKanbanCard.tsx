@@ -43,7 +43,9 @@ function cardStyle(
 
 /**
  * Props for one rendered board card.
- * - card_height / card_widths: the board's solved layout
+ * - card_height / body_height: the board's solved height, handed to the card as the whole-card target when
+ *   the groups are rows and as the body target when they are columns, never both
+ * - card_widths: the board's solved card widths
  * - clone: the `provided`/`snapshot` pair @hello-pangea/dnd hands `renderClone`, used instead of a
  *   fresh `<Draggable>` when the dragged card may not be mounted
  */
@@ -54,7 +56,8 @@ export interface BoardCardArgs {
     view: ViewProps;
     handlers?: NoteHandlers;
     dragDisabled?: boolean;
-    card_height: number | undefined;
+    card_height?: number;
+    body_height?: number;
     card_widths: Record<string, number>;
     clone?: { provided: DraggableProvided; snapshot: DraggableStateSnapshot };
 }
@@ -65,7 +68,7 @@ export interface BoardCardArgs {
  * stable object instead to keep GenericNote's memo from seeing a fresh one every render.
  */
 export function renderBoardCard(args: BoardCardArgs): ReactElement {
-    const { note, index, display_options, view, handlers, dragDisabled, card_height, card_widths, clone } = args;
+    const { note, index, display_options, view, handlers, dragDisabled, card_height, body_height, card_widths, clone } = args;
     const draggable_id = kanbanDraggableId(note);
     const note_handlers = handlers ?? {
         click: view.handlers?.click,
@@ -81,6 +84,7 @@ export function renderBoardCard(args: BoardCardArgs): ReactElement {
                 ...buildChildNoteDisplayOptions(display_options, note, view),
                 additional_classes: snapshot_drag.isDragging ? ['dragging'] : undefined,
                 card_target_height: card_height,
+                body_target_height: body_height,
                 provided: {
                     draggableProps: {
                         ...provided_drag.draggableProps,

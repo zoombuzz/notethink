@@ -4,7 +4,7 @@
   "author": "NoteThink",
   "publisher": "NoteThink",
   "description": "%description%",
-  "version": "0.4.61",
+  "version": "0.4.62",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
   "homepage": "https://www.notethink.com",
@@ -382,6 +382,13 @@
             "type": "boolean",
             "scope": "window",
             "description": "%config.settings.card.specific.card.showLineNumbers.description%"
+          },
+          "notethink.settings.card.specific.card.bodyDisplay": {
+            "type": "string",
+            "scope": "window",
+            "enum": ["top", "nextTask"],
+            "default": "top",
+            "description": "%config.settings.card.specific.card.bodyDisplay.description%"
           },
           "notethink.settings.card.specific.sticky.showLinetagsInHeadlines": {
             "type": "boolean",

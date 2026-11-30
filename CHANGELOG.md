@@ -4,6 +4,13 @@ All notable changes to the "notethink" extension will be documented in this file
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.4.62] - 2026-11-30
+
+### Changed
+
+- On a board in columns, the standard height now applies to a card's body, not the whole card: the body is cut at the card's width times the Target body ratio (renamed from Target card ratio, with every saved value kept), so a card with a long title or many linetags stands taller than its neighbours and shows as much of its story. Fewer cards fit on a screen as a result. Rows keep the whole-card height.
+- A clipped card now opens at the top of its story by default, where it used to open at the next incomplete task. To restore the old behaviour, set Body display to "Next task" in the card settings (`notethink.settings.card.specific.card.bodyDisplay` set to `nextTask`). A focused caret in a hidden line still reveals that line under both values.
+
 ## [0.4.21] - 2026-11-03
 
 ### Changed

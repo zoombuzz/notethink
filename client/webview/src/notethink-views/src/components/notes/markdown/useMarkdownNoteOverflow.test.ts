@@ -44,4 +44,29 @@ describe('bodyClipHeight', () => {
         const body = buildCard(500, 100, { boxSizing: 'border-box' });
         expect(bodyClipHeight(body, 200)).toBe(48);
     });
+
+    it('clips a column card\'s body at the body target whatever the card\'s chrome is', () => {
+        const short_title = buildCard(300, 240, { boxSizing: 'border-box' });
+        expect(bodyClipHeight(short_title, undefined, 200)).toBe(200);
+        document.body.innerHTML = '';
+        const long_title = buildCard(500, 240, { boxSizing: 'border-box' });
+        expect(bodyClipHeight(long_title, undefined, 200)).toBe(200);
+    });
+
+    it('leaves room for a content-box body\'s own padding and border against the body target', () => {
+        const body = buildCard(300, 240, { boxSizing: 'content-box', paddingBottom: '6px', borderTopWidth: '1px', borderTopStyle: 'solid' });
+        expect(bodyClipHeight(body, undefined, 200)).toBe(200 - 7);
+    });
+
+    it('keeps the floor under a tiny body target and prefers the body target over a card target', () => {
+        const body = buildCard(300, 240, { boxSizing: 'border-box' });
+        expect(bodyClipHeight(body, undefined, 10)).toBe(48);
+        expect(bodyClipHeight(body, 200, 180)).toBe(180);
+    });
+
+    it('clips at the body\'s own width when no view aims it', () => {
+        const body = buildCard(300, 240, { boxSizing: 'border-box' });
+        Object.defineProperty(body, 'offsetWidth', { value: 210, configurable: true });
+        expect(bodyClipHeight(body)).toBe(210);
+    });
 });

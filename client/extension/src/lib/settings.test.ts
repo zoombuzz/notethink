@@ -887,7 +887,7 @@ describe('CASCADE_KEY_DEFAULTS mirrors the webview\'s per-key generic defaults',
         const bag_keys = [
             'viewType', 'cardType', 'showLinetagsInHeadlines', 'scrollNoteIntoView', 'autoExpandFocusedNote',
             'showLineNumbers', 'groupBy', 'orientation', 'lineBreadth', 'groupDisplay', 'groupOrder',
-            'cardRatio', 'animateTransitions', 'defaultCardType', 'clockMode',
+            'cardRatio', 'animateTransitions', 'defaultCardType', 'clockMode', 'bodyDisplay',
         ];
         for (const key of bag_keys) {
             expect((CASCADE_KEY_DEFAULTS as Record<string, unknown>)[key]).not.toBeUndefined();
@@ -898,5 +898,15 @@ describe('CASCADE_KEY_DEFAULTS mirrors the webview\'s per-key generic defaults',
         for (const key of flatSettingKeys()) {
             expect((CASCADE_KEY_DEFAULTS as Record<string, unknown>)[key]).toBeUndefined();
         }
+    });
+});
+
+describe('bodyDisplay', () => {
+    it('defaults to top, homes on the card type alone and takes only top or nextTask', () => {
+        expect(CASCADE_KEY_DEFAULTS.bodyDisplay).toBe('top');
+        const contributions = buildDeclaredSettingsContributions();
+        const ids = Object.keys(contributions).filter(id => id.endsWith('.bodyDisplay'));
+        expect(ids).toEqual(['notethink.settings.card.specific.card.bodyDisplay']);
+        expect(contributions[ids[0]]).toMatchObject({ type: 'string', enum: ['top', 'nextTask'], default: 'top' });
     });
 });

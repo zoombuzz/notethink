@@ -97,7 +97,7 @@ function KanbanVirtualRow({ index, style, data }: RowRenderProps): ReactElement 
                     view: data.view,
                     handlers: data.handlers,
                     dragDisabled: data.dragDisabled,
-                    card_height: data.card_height,
+                    body_height: data.card_height,
                     card_widths: data.card_widths,
                 })}
             </div>
@@ -200,7 +200,7 @@ export default function VirtualizedKanbanColumn(props: VirtualizedKanbanColumnPr
                     view,
                     handlers,
                     dragDisabled,
-                    card_height,
+                    body_height: card_height,
                     card_widths,
                     clone: { provided, snapshot },
                 });

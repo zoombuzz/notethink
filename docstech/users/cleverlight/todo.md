@@ -1,6 +1,88 @@
 # Todo [](?nt_view=kanban)
 
 
+### Standard card body height and a body display setting [](?tokens_estimated=14&sent=20261130T105916Z-40171f&status=code-review)
+
+On a board of cards every clipped card is cut to one standard height, which makes a regular grid but hides the wrong thing. A story with a long title and a long block of linetags spends that height before its body starts, so its card shows almost none of the story. Cards also open at the next incomplete task, which is a good idea but not what every user wants to see. The standard height should be the body's, so a card with a long title or long linetags simply stands taller, and the card should open at the top of the story unless the user asks for the next task.
+
++ goal: the standard height applies to the card body, not the whole card
++ goal: a card with a long title or long linetags is taller than one with a short title or few linetags, and shows as much body
++ goal: a card setting called "Body display" chooses what a clipped body opens at, "Top" by default, with "Next task" keeping today's behaviour
++ decision 2026-11-30 (operator): the setting is homed on the Card type only, as `notethink.settings.card.specific.card.bodyDisplay`
+  + values `top` (default) and `nextTask`, labelled "Body display" with options "Top" and "Next task"
+  + this is the permanent name sign-off; stickies and agent cards draw no story body, so they have no such row
++ decision 2026-11-30 (operator): in columns the body's standard height is the card's drawn width times the ratio
+  + every clipped card grows by its own title and linetag rows, so fewer cards fit per screen
+  + saved ratios keep their value and the `cardRatio` key is unchanged
+  + the settings row is relabelled "Target body ratio"
++ decision 2026-11-30 (operator): columns only; rows keep today's whole-card height and the solved card widths
++ decision 2026-11-30 (agent's call, within the operator's default of Top): Top frames the body's first line whatever it is
+  + a story with no opening paragraph opens at its first bullet; nothing is hidden or reordered
++ decision 2026-11-30 (agent's call, within the operator's default of Top): the caret framing is unchanged under both values
+  + a focused card whose caret sits in a hidden body line still reveals it; Body display is the fallback when there is none
++ decision 2026-11-30 (agent's call, within the operator's columns-only answer): other views keep their 1 : 1 body clip
+  + with no target the body already clips at its own width (`useMarkdownNoteOverflow.ts:42`), so it is a body rule there already
+  + Body display applies in every view, because the framing hook is the card's own
++ builds on: `bodyClipHeight`, `client/webview/src/notethink-views/src/components/notes/markdown/useMarkdownNoteOverflow.ts`
+  + both `useMarkdownNoteOverflow` and `useSyncedBodyClip` call it, and they must keep giving one answer
++ builds on: `useMarkdownNoteBodyScroll` in the same directory, whose last branch is the task framing
++ builds on: `clockMode`, the one existing select-style card setting homed below All cards; add `bodyDisplay` beside it, with no new mechanism
++ no PATTERNS.md entry covers card clipping or webview settings
++ background: what the defaults being changed are for
+  + next task, from `done.md` (Height-based abridging): "when a clipped story has task lists, show the first incomplete task rather than the top"
+    + given up by default: a part-done story no longer shows where it has got to; "Next task" gives it back
+  + whole-card height, from the header of `useMarkdownNoteOverflow`: "the two still finish the same height"
+    + given up in columns: an even grid; kept in rows, where a row is one card tall
++ background: verified in the code 2026-11-30
+  + `bodyClipHeight` takes the card's chrome off `card_target_height`, floored at 48px (`useMarkdownNoteOverflow.ts:41-44`)
+  + `useColumnWidth.ts` already solves columns as `targetCardHeight(card, ratio)`, where `card` is the drawn width less the group padding
+  + the windowed groups measure each card's height (`useCardHeightCache.ts`) and use the solved height only as an estimate
+  + `card` is a leaf of the card tree, as `agent` is, so `offersNewCardType` stays unreachable and no offer is wired
+  + `areMarkdownNotePropsEqual` (`MarkdownNote.tsx`) lists each card setting it compares, and `cardregistryops.ts` lists them in `CARD_TREE_KEYS`
++ the height the board hands a card says which box it is for
+  + keep `card_target_height` for rows
+  + add an optional `body_target_height` display option beside it for columns, compared in `areMarkdownNotePropsEqual` and `genericNoteEquality.ts` as its sibling is
+  + columns pass `body_target_height` alone, rows pass `card_target_height` alone
+  + a body clipped to `body_target_height` still allows for its own padding through `bodyBoxExtraHeight`, so the body's border box lands on it
+  + the windowed group's row estimate keeps reading the solved height
++ out of scope: any change to how linetags or titles wrap, or to Show more and Show less
++ out of scope: new views, or Body display on stickies and agent cards
++ [X] give columns a standard body height through `body_target_height`
+  + carry it from `useBoardColumnStyle` through `KanbanBoard.tsx`, `VirtualizedKanbanColumn.tsx` and `renderKanbanCard.tsx`
+  + pass it to both `useMarkdownNoteOverflow` and `useSyncedBodyClip` in `MarkdownNote.tsx`
++ [X] keep rows on `card_target_height`, with the existing rows specs passing unchanged
+  + a new rows case in `kanban-card-ratio.spec.ts` asserts a plain and a long-titled card stand at one whole-card height; the existing rows probe case passes unchanged
++ [X] add `bodyDisplay` to the extension settings: default, home, node keys and schema in `client/extension/src/lib/settings.ts`
+  + in `CARD_NODE_KEYS` it joins the three keys `card` already lists, and no other node
++ [X] declare `notethink.settings.card.specific.card.bodyDisplay` in `package.json`, described in `package.nls.json` and its de, es, fr and it files
+  + follow the shape of `notethink.settings.card.specific.agent.clockMode`; a drift test compares it with the settings tables
++ [X] add `bodyDisplay` to the webview: `SettingsCascadeKey` and `ResolvedSettingsCascade` in `Messages.ts`, `NoteProps.ts`, `SETTING_HOMES`, `CARD_TREE_KEYS`
+  + compare it in `areMarkdownNotePropsEqual`, or a changed setting never re-frames a card on screen
+  + check whether the default settings in `useViewContext.ts` need it
++ [X] add it to the `CASCADE_KEY_DEFAULTS` mirror in `playwright/harness/index.html`
++ [X] add the "Body display" row to `CARD_SETTING_ROWS` and a select in `SettingsCardDrawer.tsx`, following `ClockModeControl`
+  + a new `bodyDisplay` member of `SettingControlKind` and a case in `CardRowControl`
++ [X] frame the first incomplete task only under "Next task", and the top under "Top", in `useMarkdownNoteBodyScroll`
+  + a change of the setting re-frames cards already on screen
++ [X] relabel the ratio row "Target body ratio" and reword the `cardRatio` description in every `package.nls` file
++ [X] update `l10n/bundle.l10n.json` and its de, es, fr and it files for the new and changed labels
++ [X] update the header comments that state the old rules
+  + `useMarkdownNoteOverflow.ts`, `useMarkdownNoteBodyScroll.ts`, `columnwidthops.ts`, `useColumnWidth.ts`, `settingRows.ts`, `cardregistryops.ts`, `SettingsCardDrawer.tsx`
++ [X] cover with Jest: the body clip in columns and rows, the framing under each value, the settings row, and the settings default and schema
+  + update the row counts, homes and checkbox loop in `settingRows.test.ts` and `SettingsCardDrawer.test.tsx`
++ [X] update `kanban-card-ratio.spec.ts`: in columns the clipped body, not the card, stands at the ratio
+  + the card-measuring `ratioError` helper is replaced by `bodyRatioError`, which measures the clipped body against the card's width
++ [X] add a Playwright case: two clipped cards, one with a long title and many linetags, have equal body heights and unequal card heights
++ [X] update `card-task-framing.spec.ts` to select "Next task", and add cases that the default opens at the top and that a focused caret still frames its own line
++ [X] check every other spec that reads a clipped card's height or body scroll, and fix those that assumed the old defaults
++ [X] add a CHANGELOG entry naming the new default, how to restore the old one, and the taller cards
++ [X] bump the patch version
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: the German, Spanish, French and Italian wording of Body display, Top, Next task and Target body ratio is written without a translator
++ proceeded on the recommendation 2026-11-30, for the operator to confirm: `BODY_DISPLAYS` and its default sit in `lib/noteops.ts` beside the framing helper, and the select's labels in `settingRows.ts`, the one import cycle-free home both `viewregistryops` and the drawer can reach
++ measured 2026-11-30 in a 520px column board at ratio 1.4: both clipped cards' bodies are 691.6px tall at a 494px card width (ratio 1.400), the plain card stands 753.6px and the long-titled card with eight linetags 885.6px
++ manual: on a real board, check the taller cards read well and the default of Top shows what you want to see
+
+
 ### Read board divider lines and title-slug story ids [](?tokens_estimated=8&sent=20261127T125900Z-7c35fe&status=code-review)
 
 A board can mark how far a coordinator builds with one plain Markdown line between two stories. NoteThink folds that line into the body of the story above it, and its authoring guide still tells authors to pin explicit ids.

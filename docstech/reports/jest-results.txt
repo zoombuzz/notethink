@@ -1,44 +1,44 @@
 # Jest Test Results
-# Version: 0.4.64
-# Date: 2026-12-02T08:10:00Z
+# Version: 0.4.65
+# Date: 2026-12-02T09:31:12Z
 # Command: pnpm run test-jest
 # Exit status: 0
-# Tree: HEAD 7d84ad6 plus working tree
+# Tree: HEAD 0f1cc92 plus working tree
 # ---
 $ bash scripts/run-checked.sh test-jest 'bash scripts/test-jest.sh'
 $ jest --config jest.config.cjs
-audioops median enqueue-to-arrival ms: 0.66
+audioops median enqueue-to-arrival ms: 0.64
 
 [1mTest Suites: [22m[1m[32m56 passed[39m[22m, 56 total
 [1mTests:       [22m[1m[32m1440 passed[39m[22m, 1440 total
 [1mSnapshots:   [22m0 total
-[1mTime:[22m        4.555 s, estimated 5 s
+[1mTime:[22m        3.546 s
 [2mRan all test suites[22m[2m.[22m
 
 $ jest --config jest.config.cjs
-audio main-thread cost per chunk over 2000 after 100 warm-up: mean 0.0359 ms, p99 0.0976 ms, max 9.4475 ms
+audio main-thread cost per chunk over 2000 after 100 warm-up: mean 0.0288 ms, p99 0.0892 ms, max 6.1471 ms
 
 [1mTest Suites: [22m[1m[32m20 passed[39m[22m, 20 total
 [1mTests:       [22m[1m[32m272 passed[39m[22m, 272 total
 [1mSnapshots:   [22m0 total
-[1mTime:[22m        11.783 s
+[1mTime:[22m        9.499 s
 [2mRan all test suites[22m[2m.[22m
 
 $ jest --config jest.config.cjs
 
 [1mTest Suites: [22m[1m[32m121 passed[39m[22m, 121 total
-[1mTests:       [22m[1m[32m2714 passed[39m[22m, 2714 total
+[1mTests:       [22m[1m[32m2730 passed[39m[22m, 2730 total
 [1mSnapshots:   [22m0 total
-[1mTime:[22m        4.777 s
+[1mTime:[22m        3.116 s
 [2mRan all test suites[22m[2m.[22m
 
 
 [1m┌──────────────────┬───────┬────────┬────────┬─────────┐[0m
 [1m│ Suite            │ Files │ Passed │ Failed │ Time    │[0m
 [1m├──────────────────┼───────┼────────┼────────┼─────────┤[0m
-│ extension        │    56 │ [32m  1440[0m │ [2m     0[0m │ 4.555 s │
-│ webview          │    20 │ [32m   272[0m │ [2m     0[0m │ 11.783 s │
-│ notethink-views  │   121 │ [32m  2714[0m │ [2m     0[0m │ 4.777 s │
+│ extension        │    56 │ [32m  1440[0m │ [2m     0[0m │ 3.546 s │
+│ webview          │    20 │ [32m   272[0m │ [2m     0[0m │ 9.499 s │
+│ notethink-views  │   121 │ [32m  2730[0m │ [2m     0[0m │ 3.116 s │
 [1m├──────────────────┼───────┼────────┼────────┼─────────┤[0m
-[1m│ TOTAL            │   197 │[0m [32m  4426[0m [1m│[0m [2m     0[0m [1m│         │[0m
+[1m│ TOTAL            │   197 │[0m [32m  4442[0m [1m│[0m [2m     0[0m [1m│         │[0m
 [1m└──────────────────┴───────┴────────┴────────┴─────────┘[0m

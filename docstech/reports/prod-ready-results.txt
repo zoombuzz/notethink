@@ -1,24 +1,23 @@
 # Prod-ready Results
-# Version: 0.4.64
-# Date: 2026-12-02T08:11:00Z
-# Tree: HEAD 7d84ad6 plus the working tree (21 changed paths, 2 untracked)
-# Stories: drag-cards-on-a-board-grouped-by-project doing -> code-review
-# Ship verdict: Ready to ship: /push-prod will move "Drag cards on a board grouped by project" to done.md
+# Version: 0.4.65
+# Date: 2026-12-02T09:35:00Z
+# Tree: HEAD 0f1cc92 plus the working tree (9 changed paths: 8 docs, config and board files, 1 deletion, plus the 3 reports)
+# Stories: trim-the-guidance-docs-to-what-a-reader-needs doing -> code-review
+# Ship verdict: Ready to ship: /push-prod will move "Trim the guidance docs to what a reader needs" to done.md
 # ---
 Build | pass | webpack build exit 0 | fresh
 Lint | pass | 0 errors, 6 warnings | fresh
 Project guards | skipped (none for this project)
-Dependency audit | pass | no known vulnerabilities (high or critical) | fresh
-CODING_STANDARDS | pass | mechanical greps and inline pass clean | fresh
+Dependency audit | pass | no known vulnerabilities | fresh
+CODING_STANDARDS | pass | mechanical greps and inline pass clean; ledger sampled, headings and references checked | fresh
 Exposure | pass | public repository: scan clean, prose read | fresh
 Fleet fix check | pass | no hit for either check | fresh
-Jest | pass | 4442/4442 passed (197 files) | fresh
+Jest | pass | 4442/4442 passed (197 suites) | fresh
 Playwright | pass | 562/562 passed, 0 skipped | fresh
 Todo/Done | pass | board-format-check 0 findings | fresh
 Story-state advance | pass | doing -> code-review, move rehearsed (exit 0)
-Version bump | pass | 0.4.64
+Version bump | pass | 0.4.65
 # --- Fixed during review ---
-Tests: removed a duplicate makeVirtualNote import in noteops.test.ts
-Board: rewrote the story's last Background line as a delivered line
-# --- Open ---
 none
+# --- Open ---
+board-lines-real-host build-target key spec failed twice (toBeFocused) under host load on the first full run, then passed alone and in the full rerun; no code in the diff reaches it.

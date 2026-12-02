@@ -10274,3 +10274,21 @@ The agent and contributor docs have grown long, and a long rules doc gets skimme
 + proceeded on the recommendation 2026-12-02, for the operator to confirm: `AUTHORING_GUIDE.md` and `CHANGELOG.md` are user documentation and are left out of this trim
 + delivered: `AGENTS.md`, `CODING_STANDARDS.md` and the README contributor half trimmed to rules, reasons that stop a revert and pointers; the chief-of-staff pack README's file table folded into a sentence and its `AGENTS.md` left whole, since the pack must stand alone for its readers
 + proceeded on the recommendation 2026-12-02, for the operator to confirm: `vsc-extension-quickstart.md` is deleted rather than rewritten, since `README.md` already covers setup
+
+
+### Make merge-main refuse arguments it does not know
+
+`sh/git/merge-main.sh` reads none of its arguments, so a mistyped option or `--help` starts a real merge to `main` and publishes to the Marketplace and Open VSX. Once done, the script runs a release only when called with no arguments or with options it knows, prints usage for `--help`, and refuses anything else before `main` moves.
+
+#### Tasks
+
++ [X] add an option loop to `sh/git/merge-main.sh` that runs before the package check and the fetch
+  + `--help` and `-h` print usage and exit 0
+  + any other argument prints an unknown-argument error and exits non-zero
++ [X] add a test that runs the script with `--help` and with an unknown argument and asserts neither reaches the fetch
++ [X] bump the patch version
+
+#### Background
+
++ measured 2026-12-02: the script references no positional parameter, so every argument is ignored and the release runs
++ delivered: option loop in `sh/git/merge-main.sh` (usage, exit 0 for `-h`/`--help`, exit 2 for anything else); `scripts/merge-main.test.js` runs it against fake git/pnpm/node that record and fail, proving neither case reaches a tool; 0.4.66

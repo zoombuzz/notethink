@@ -10242,3 +10242,35 @@ Two specs failed a full Playwright run by waiting 60 seconds for their web serve
   + evidence: full run from a cold cache, 414 passed, both specs among them
 + [X] bump the patch version
   + 0.4.59
+
+
+### Trim the guidance docs to what a reader needs [](?tokens_used=5.5)
+
+The agent and contributor docs have grown long, and a long rules doc gets skimmed and stops working. Once done, each holds only the rules, the reasons that stop a revert and pointers, with nothing an agent can read for itself from the tree and nothing that repeats a rule held elsewhere.
+
+#### Tasks
+
++ [X] trim `AGENTS.md`, `CLAUDE.md` and `CODING_STANDARDS.md` to the shared rules-doc standard
+  + remove what the tree shows: file layouts, entry points, script lists, settings tables, counts and line numbers
+  + remove a rule restated from the workspace standards and point at its home instead
+  + remove dated notes and history that stops no revert
+  + keep every operator decision and the public-repo rule as written
++ [X] trim `workflows/chief-of-staff/AGENTS.md` and its `README.md` the same way
++ [X] trim the contributor half of `README.md`, the Development section onwards, to what a contributor needs and cannot see from the tree
+  + leave the user-facing half, the Marketplace listing, as it is
++ [X] delete `vsc-extension-quickstart.md`, the stock scaffold, which names files this repo does not have
++ [X] keep every link and section reference into these docs working, from this repo and its sibling repos
++ [X] bump the patch version
+
+#### Review
+
++ acceptance: no rule is lost; each removed rule-like line is either still held elsewhere or readable from the code
++ acceptance: no doc restates what an agent can see for itself in the tree
+
+#### Background
+
++ decision 2026-12-02 (operator): no wasted or peripheral information in the agent docs; anything an agent can easily see for itself is not duplicated there, so the docs stay short enough to work
++ decision 2026-12-02 (operator): the README's architecture diagram stays; it is restored unchanged above the data-flow paragraph
++ proceeded on the recommendation 2026-12-02, for the operator to confirm: `AUTHORING_GUIDE.md` and `CHANGELOG.md` are user documentation and are left out of this trim
++ delivered: `AGENTS.md`, `CODING_STANDARDS.md` and the README contributor half trimmed to rules, reasons that stop a revert and pointers; the chief-of-staff pack README's file table folded into a sentence and its `AGENTS.md` left whole, since the pack must stand alone for its readers
++ proceeded on the recommendation 2026-12-02, for the operator to confirm: `vsc-extension-quickstart.md` is deleted rather than rewritten, since `README.md` already covers setup

@@ -1,7 +1,8 @@
 import Debug from 'debug';
 import { calculateTextChangesForNewLinetagValue, calculateTextChangesForOrdering } from '../../../lib/linetagops';
 import { ABSENT_VALUE_BUCKET } from '../../../lib/axisops';
-import { noteSourceOffset, storyStableIdSlug, type DragReorder } from '../../../lib/noteops';
+import { kanbanColumnValue, noteSourceOffset, storyStableIdSlug, type DragReorder } from '../../../lib/noteops';
+import { isVirtualNote } from '../../../lib/virtualnoteops';
 import type { NoteProps } from '../../../types/NoteProps';
 import type { EditTextChange, EditTextMessage, StoryMoveMessage, StoryMoveRef } from '../../../types/Messages';
 
@@ -17,6 +18,8 @@ const debug = Debug("nodejs:notethink-views:kanbanDragEndPayload");
  * - group_field: the axis field the drop writes; defaults to 'status' so kanban is unchanged. This is
  *   the inverse projection - the drop lands in a group and writes `group_field := group value` (or deletes
  *   the linetag for the absent-value group)
+ * - group_read_only: the axis is computed (the first level folder), so the drop never writes the group field
+ *   and the card is taken to stay in its group
  * - drag_reorder: what the drop writes. `fileOrder` moves the story's own text in its file (see
  *   `StoryMoveMessage`), `linetags` (the default here) writes ordering linetags and leaves the file's order alone
  */
@@ -26,6 +29,7 @@ export interface KanbanDragEndPayloadInput {
     destination_column_children: Array<NoteProps>;
     destination_column_position: number;
     group_field?: string;
+    group_read_only?: boolean;
     drag_reorder?: DragReorder;
 }
 
@@ -66,7 +70,8 @@ function buildStoryMovePayload(input: KanbanDragEndPayloadInput): StoryMoveMessa
     const { dragged_note, destination_column_value } = input;
     const group_field = input.group_field ?? 'status';
     // a drop within the card's own group writes no linetag at all, whatever the linetag calculator would rewrite in place
-    const group_changed = (dragged_note.linetags?.[group_field]?.value ?? ABSENT_VALUE_BUCKET) !== destination_column_value;
+    const current_group = input.group_read_only ? kanbanColumnValue(dragged_note, group_field) : (dragged_note.linetags?.[group_field]?.value ?? ABSENT_VALUE_BUCKET);
+    const group_changed = !input.group_read_only && current_group !== destination_column_value;
     const field_changes: Array<EditTextChange> = group_changed
         ? calculateTextChangesForNewLinetagValue(dragged_note, group_field, destination_column_value, ABSENT_VALUE_BUCKET)
         : [];
@@ -108,15 +113,17 @@ export function buildKanbanDragEndPayload(input: KanbanDragEndPayloadInput): Edi
     const { dragged_note, destination_column_value, destination_column_children, destination_column_position } = input;
     const group_field = input.group_field ?? 'status';
     const dragged_doc_path = dragged_note.origin?.doc_path;
-    // inverse projection: write the group field to the dropped group's value, or delete it for the absent group
-    const field_changes: Array<EditTextChange> = calculateTextChangesForNewLinetagValue(
+    // inverse projection: the group field takes the dropped group's value (deleted for the absent group); read-only is skipped
+    const field_changes: Array<EditTextChange> = input.group_read_only ? [] : calculateTextChangesForNewLinetagValue(
         dragged_note, group_field, destination_column_value, ABSENT_VALUE_BUCKET,
     );
-    const destination_children_with_drop = destination_column_children
-        .filter((note) => (dragged_note.seq !== note.seq));
-    destination_children_with_drop.splice(destination_column_position, 0, dragged_note);
+    // the insertion index counts every card shown, so it is mapped past virtual cards, which hold no file and take no weight
+    const others = destination_column_children.filter((note) => (dragged_note.seq !== note.seq));
+    const ordered_position = others.slice(0, destination_column_position).filter((note) => !isVirtualNote(note)).length;
+    const destination_children_with_drop = others.filter((note) => !isVirtualNote(note));
+    destination_children_with_drop.splice(ordered_position, 0, dragged_note);
     const ordering_change_sets = calculateTextChangesForOrdering(
-        destination_children_with_drop, destination_column_position, 'nt_kanban_ordering_weight',
+        destination_children_with_drop, ordered_position, 'nt_kanban_ordering_weight',
     );
     // group-field change goes under the dragged file; each ordering change-set under its own doc_path
     const changes_by_doc: Record<string, Array<EditTextChange>> = {};

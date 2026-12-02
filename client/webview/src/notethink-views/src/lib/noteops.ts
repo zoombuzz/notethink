@@ -738,6 +738,15 @@ export function kanbanFileNoteOrder(a: NoteProps, b: NoteProps): number {
 }
 
 /**
+ * Whether a card can be picked up: every card on every view type and group-by axis can, by default, whatever
+ * the axis lets a drop write. The only cards left out are ones that cannot move, which no file holds (virtual).
+ * The single rule the board's draggables read; what a drop then means is decided per view and axis.
+ */
+export function cardIsDraggable(note: NoteProps): boolean {
+    return !isVirtualNote(note);
+}
+
+/**
  * Identity string for a note in column views: the @hello-pangea/dnd draggableId and React key.
  * Prefers stable_id, invariant across re-parse, so a card keeps its DOM node through a round-trip;
  * falls back to seq when stable_id is absent.

@@ -29,7 +29,7 @@ export interface VirtualizedKanbanColumnProps {
     display_options: NoteDisplayOptions;
     view: ViewProps;
     handlers: NoteHandlers;
-    dragDisabled?: boolean;
+    droppable_type?: string;
     card_height: number | undefined;
     card_widths: Record<string, number>;
     list_height: number;
@@ -43,7 +43,6 @@ interface RowData {
     display_options: NoteDisplayOptions;
     view: ViewProps;
     handlers: NoteHandlers;
-    dragDisabled: boolean | undefined;
     card_height: number | undefined;
     card_widths: Record<string, number>;
     reportMeasuredHeight: (stable_id: string, height: number, on_changed: () => void) => void;
@@ -96,7 +95,6 @@ function KanbanVirtualRow({ index, style, data }: RowRenderProps): ReactElement 
                     display_options: data.display_options,
                     view: data.view,
                     handlers: data.handlers,
-                    dragDisabled: data.dragDisabled,
                     body_height: data.card_height,
                     card_widths: data.card_widths,
                 })}
@@ -119,7 +117,7 @@ const MemoizedKanbanVirtualRow = React.memo(KanbanVirtualRow);
  */
 // eslint-disable-next-line max-lines-per-function -- tracked: function-decomposition-wave2
 export default function VirtualizedKanbanColumn(props: VirtualizedKanbanColumnProps): ReactElement {
-    const { view_id, column, display_options, view, handlers, dragDisabled, card_height, card_widths, list_height, line_slots, line_drag } = props;
+    const { view_id, column, display_options, view, handlers, droppable_type, card_height, card_widths, list_height, line_slots, line_drag } = props;
     const notes = column.child_notes ?? [];
     // stable_id (falling back to seq) - the same key the scroll-to-focus registry uses to find a card
     const stable_ids = useMemo(() => notes.map(n => kanbanDraggableId(n)), [notes]);
@@ -132,8 +130,8 @@ export default function VirtualizedKanbanColumn(props: VirtualizedKanbanColumnPr
     const item_size = useCallback((index: number) => getRowSize(stable_ids, index), [getRowSize, stable_ids]);
     const item_key = useCallback((index: number) => stable_ids[index] ?? `placeholder-${index}`, [stable_ids]);
     const item_data: RowData = useMemo(() => ({
-        notes, display_options, view, handlers, dragDisabled, card_height, card_widths, reportMeasuredHeight, onRowResize, line_slots, line_drag,
-    }), [notes, display_options, view, handlers, dragDisabled, card_height, card_widths, reportMeasuredHeight, onRowResize, line_slots, line_drag]);
+        notes, display_options, view, handlers, card_height, card_widths, reportMeasuredHeight, onRowResize, line_slots, line_drag,
+    }), [notes, display_options, view, handlers, card_height, card_widths, reportMeasuredHeight, onRowResize, line_slots, line_drag]);
     // measurement_tick forces recompute on a real height landing; its value itself is unused
     const layout_sizes = useMemo(
         () => Array.from({ length: stable_ids.length }, (_, index) => item_size(index)),
@@ -185,6 +183,7 @@ export default function VirtualizedKanbanColumn(props: VirtualizedKanbanColumnPr
         <Droppable
             droppableId={`${column.seq}`}
             mode="virtual"
+            type={droppable_type}
             // dnd defaults the clone to document.body, outside column styles; keep it under .notes instead
             getContainerForClone={() => notes_ref.current ?? document.body}
             renderClone={(provided: DraggableProvided, snapshot: DraggableStateSnapshot, rubric) => {
@@ -199,7 +198,6 @@ export default function VirtualizedKanbanColumn(props: VirtualizedKanbanColumnPr
                     display_options,
                     view,
                     handlers,
-                    dragDisabled,
                     body_height: card_height,
                     card_widths,
                     clone: { provided, snapshot },

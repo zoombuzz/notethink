@@ -41,13 +41,13 @@ test.describe('Line view grouping and drag', () => {
         await page.waitForSelector('[data-testid="NoteRenderer"]', { state: 'attached' });
     });
 
-    test('groups by first level folder by default; groups match the project folders and cards do not drag', async ({ page }) => {
+    test('groups by first level folder by default; groups match the project folders and cards drag within their project', async ({ page }) => {
         await setupLineFolder(page);
         // the default group-by is the first level folder: the groups are the project folders
         await expect(page.locator('[role="region"][aria-label="alpha"]')).toBeVisible({ timeout: 5000 });
         await expect(page.locator('[role="region"][aria-label="beta"]')).toBeVisible();
-        // the folder axis is read-only, so no card drags; scoped to the board, not the drawer's own chips
-        await expect(page.locator('[data-flip-root] [data-rfd-drag-handle-draggable-id]')).toHaveCount(0);
+        // the folder axis refuses a group change only, so every card has a handle; scoped to the board, not the drawer's chips
+        await expect(page.locator('[data-flip-root] [data-rfd-drag-handle-draggable-id]')).toHaveCount(4);
     });
 
     test('changing the group-by re-derives the groups (folder -> authored assignee, which is draggable)', async ({ page }) => {

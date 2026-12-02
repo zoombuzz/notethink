@@ -332,3 +332,33 @@ describe('file order projection', () => {
         expect(projectionSatisfied([withStatus(NOTE_A, 'doing'), NOTE_B], move)).toBe(true);
     });
 });
+
+describe('projection on a read-only group axis', () => {
+    function inFolder(note: NoteProps, folder: string): NoteProps {
+        return { ...note, origin: { doc_id: folder, doc_path: `/${folder}/f.md`, relative_path: `${folder}/f.md` } };
+    }
+    const A = inFolder(makeNote({ seq: 1, stable_id: 'a' }), 'alpha');
+    const B = inFolder(makeNote({ seq: 2, stable_id: 'b' }), 'alpha');
+    const C = inFolder(makeNote({ seq: 3, stable_id: 'c' }), 'alpha');
+
+    it('holds the dropped order without adding the group field to the dragged card', () => {
+        const move: KanbanMove = { dragged_stable_id: 'a', destination_column_value: 'alpha', destination_index: 2, group_field: 'nt_first_level_folder', group_read_only: true };
+        const projected = applyKanbanMove([A, B, C], move);
+        expect(projected.find(note => note.stable_id === 'a')?.linetags?.nt_first_level_folder).toBeUndefined();
+        expect(notesInKanbanColumn(projected, 'alpha', 'nt_first_level_folder').map(note => note.stable_id)).toEqual(['b', 'c', 'a']);
+    });
+
+    it('holds the dropped order by file order with no field added either', () => {
+        const move: KanbanMove = { dragged_stable_id: 'a', destination_column_value: 'alpha', destination_index: 2, group_field: 'nt_first_level_folder', group_read_only: true, drag_reorder: 'fileOrder' };
+        const projected = applyKanbanMove([A, B, C], move);
+        expect(projected.find(note => note.stable_id === 'a')?.linetags?.nt_first_level_folder).toBeUndefined();
+        expect(notesInKanbanColumn(projected, 'alpha', 'nt_first_level_folder', 'fileOrder').map(note => note.stable_id)).toEqual(['b', 'c', 'a']);
+    });
+
+    it('is met by the file own change: the card in the same project at the dropped index', () => {
+        const move: KanbanMove = { dragged_stable_id: 'a', destination_column_value: 'alpha', destination_index: 2, group_field: 'nt_first_level_folder', group_read_only: true };
+        expect(projectionSatisfied([A, B, C], move)).toBe(false);
+        const settled = [withWeight(B, 1), withWeight(C, 2), withWeight(A, 3)];
+        expect(projectionSatisfied(settled, move)).toBe(true);
+    });
+});

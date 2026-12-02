@@ -4,6 +4,12 @@ All notable changes to the "notethink" extension will be documented in this file
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.4.64] - 2026-12-02
+
+### Changed
+
+- Cards are now draggable by default on every view type and group-by axis, one rule leaving out only a card no file holds. A card on a board grouped by first level folder, such as Next up by project, can now be dragged within its own project, where before the whole drag was turned off. The drop follows the Drag reorder setting: it moves the story's own text in its file, or under `Updates line tags only` writes ordering linetags. A drop never writes `nt_first_level_folder`, and a release over another project's group is refused, so a drag never moves a story between files: the card goes back with no message and nothing is written. A session card, which no file holds, is not draggable and takes no ordering weight.
+
 ## [0.4.63] - 2026-11-30
 
 ### Changed

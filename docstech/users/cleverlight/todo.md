@@ -1,6 +1,82 @@
 # Todo [](?nt_view=kanban)
 
 
+### Drag cards on a board grouped by project [](?tokens_estimated=6&status=code-review)
+
+A card on a board grouped by first level folder, such as Next up by project, cannot be picked up: the whole drag is turned off because a card's project cannot be rewritten. Once done, a card drags within its own project's group and the drop follows the Drag reorder setting, moving the story in its file or writing ordering linetags, and only a drop in another project is refused.
+
+#### Questions
+
++ proceeded on the recommendation 2026-12-01, for the operator to confirm: another project's group does not open for the card, and a release there returns it with no message and no write
++ proceeded on the recommendation 2026-12-01, for the operator to confirm: a project group holding several files keeps the rules a status column has today
+  + under file order a card moves only among its own file's cards
+  + under line tags only, a drop between unweighted cards of several files writes nothing
+
+#### Tasks
+
++ [X] let a card on a read-only axis be picked up, and dropped only in the group it came from
+  + `LineView.tsx:84` turns the whole drag off when `isAxisWritable` is false; keep that flag for the group change alone
+  + give each `Droppable` in `KanbanBoard.tsx` and `VirtualizedKanbanColumn.tsx` its own drag `type` on a read-only axis, so the drag library refuses other groups; neither has one today, and `KanbanColumn`'s `type` prop is something else
+  + replace the early return at `useLineViewDrag.ts:108` with a refusal of a drop whose source and destination groups differ
+  + a refused drop still releases the FLIP gate and the drag flag, as the early return does now, and seeds no projection
+  + correct the comments that say a read-only axis takes no drops: `LineView.tsx`, `useLineViewDrag.ts`, `KanbanBoard.tsx`, `axisops.ts`
+  + a writable axis behaves exactly as now
++ [X] never write a read-only axis's field, in either Drag reorder mode
+  + `buildStoryMovePayload` reads the group from the linetag, so a project card always counts as having changed group; read it with `kanbanColumnValue` instead
+  + the line tags only path in `buildKanbanDragEndPayload` writes the field on every drop; skip it on a read-only axis
+  + `cloneDraggedWithFieldValue` in `kanbanProjection.ts` must not add the field to the projected card either
++ [X] keep virtual session cards out of the ordering and not draggable
+  + they sit in project groups and carry a sentinel file path, so a group with one counts as several files and line tags only would write nothing (suspected from `columnIsSingleFile`; measure it first)
+  + they are `locked`, which refuses the drop but not the pick up
+  + the insertion index the drag library gives counts every card shown, so map it before leaving any out
++ [X] replace the tests that assert cards grouped by folder do not drag, the two below being all a search for drag assertions found
+  + `LineView.test.tsx`, "defaults to first-level-folder groups and makes the cards non-draggable"
+  + `line-view-grouping.spec.ts`, "cards do not drag"
++ [X] cover the project axis with Jest
+  + the payload in both modes writes no `nt_first_level_folder`, and `group_changed` is false for a drop in the same group
+  + the projection holds the dropped order and is met by the file's own change
+  + every kind of axis the group-by list offers gives draggable cards
++ [X] cover a saved type grouped by first level folder with Playwright, with the pointer and the keyboard
+  + under file order a drop posts one `storyMove` with no field change; under line tags only, one `editText` holding ordering weights alone
+  + a drop on another project's group posts nothing and the card returns
+  + plain and windowed groups, columns and rows, and a group holding a virtual session card
++ [X] add a project-grouped drag to `story-move-real-host.spec.ts`, reading the saved file back
++ [X] correct `AUTHORING_GUIDE.md`, which says dragging between folder groups is disabled, and add a CHANGELOG line
++ [X] decide a card's draggability in one place, true by default on every view type and every group-by axis, with only a card that cannot move (a virtual session card) left out
+  + what a drop means stays per view type and axis: a writable axis changes group and order, a read-only axis reorders within the group
+  + saved types built on Line or Kanban follow the same rule
++ [X] bump the patch version
+
+#### Review
+
++ acceptance: on every view type and every group-by axis, a card can be picked up by default
++ acceptance: on Next up by project, a card dragged between two others of its project moves its text between theirs in the file, with the default setting
++ acceptance: with line tags only, the same drag writes ordering linetags and leaves the file's order alone
++ acceptance: no drag writes `nt_first_level_folder` to a file, and a card released over another project goes back where it was
++ acceptance: the build target line stays where it is when a card is dropped in the gap that holds it, as on a status board
+
+#### Background
+
++ decision 2026-12-01 (operator): a card on Next up by project can be dragged, and its release reorders it by linetags or moves it within its file, as the Drag reorder setting says
++ decision 2026-12-02 (operator): done in a consistent way: cards are draggable on every view by default, though a drag means different things on different view types
+  + the Document view draws no cards, so this covers Line, Kanban and every saved type built on them
++ measured 2026-12-01 against the 0.4.63 dev bundle in the Playwright harness, the same two-file folder board each time
+  + grouped by status: 5 of 5 cards had a drag handle, the card lifted, and the drop posted a `storyMove`, or an `editText` under line tags only
+  + on a saved type grouped by first level folder: 0 of 3 cards had a drag handle, nothing lifted and nothing was posted, in both modes
+  + removing the guard alone is not a fix: `buildKanbanDragEndPayload` for a drop in the same project returned an insert of `[](?nt_first_level_folder=alpha)` in both modes
+  + the drawer offers Drag reorder on that type, where it can have no effect
++ what the guard is for: moving a card to another project would move a story to another file on disk, which a drag does not do; that refusal is kept
++ given up: nothing on a writable axis; the axis model already held that a read-only axis refuses the group change alone and that a card's place within its group is separate (`invertDrop` in `axisops.ts`, which only its tests call)
++ the guard dates from 0.3.30, and 0.3.63 first let a kanban board be grouped by project
++ builds on: `useLineViewDrag.ts`, `kanbanDragEndPayload.ts` and [Choose whether a drag moves the story in the file](?nt_ref=choose-whether-a-drag-moves-the-story-in-the-file)
++ follows PATTERNS.md > "Accessible drag and resize affordances": the drag library's keyboard sensor is the non-pointer path
++ delivered 2026-12-02: draggability is decided once, by `cardIsDraggable` in `noteops.ts` (true unless the card is virtual), read by `renderBoardCard` for Line, Kanban and every saved type built on them; the axis no longer switches drag off, it only limits where a drop may land, and Jest covers Kanban, Line and every group-by axis
++ delivered 2026-12-02: a card on a read-only axis is picked up and each group takes its own drag type, so the drag library offers a card only its own group; the drop guard in `useLineViewDrag.ts` refuses a different group as well, writing and projecting nothing
++ delivered 2026-12-02: `group_read_only` on the payload and the projection move stops `nt_first_level_folder` being written or projected in either mode, and a drop in the card's own group counts as no group change
++ measured 2026-12-02: a virtual session card in a group makes `columnIsSingleFile` false, so line tags only would write nothing for a drop beside it; the payload now leaves virtual cards out of the ordering and maps the insertion index past them (the Jest case fails without that), and a virtual card is not draggable
++ delivered 2026-12-02: the saved-type specs seed the type through the settings bag; the real host spec uses a line view, which groups by first level folder by default, and its single opened file falls in the `untagged` group
+
+
 ### Say plainly where the build target line moved to [](?tokens_estimated=3&status=code-review)
 
 Dragging the build target line asks with a count of stories to be built and a list of those that will not be, which is often wrong and adds little. Once done, it names the story the line now includes in the next build, and shows a spinner until the line is drawn in its new place.
@@ -30,6 +106,9 @@ Dragging the build target line asks with a count of stories to be built and a li
 + delivered: the confirm names the story above the drop (or the top of the board); a spinner shows until the board's build_after reaches the confirmed gap, then the moved message shows for five seconds; a refusal or no arrival within six seconds shows the failure notice; the wait is held per board in `buildlinehooks.ts` so it survives the line remounting
 + removed: the count, the parked list, story_states, the story classifier, the open-question and machine facts that only fed it, and their l10n strings; kept the parsed story fields (open question, blocked, convoys, markers), which the board parser still returns
 + walked in a real extension host: keyboard and pointer moves, first-line insert and the unsaved case show the spinner then the message with the line drawn; a refusal was not reproducible in the host and is covered by Jest only
+
+
+--- build target --- [](?nt_divider=build-target)
 
 
 ### Choose whether a drag moves the story in the file [](?tokens_estimated=10&status=code-review)
@@ -451,9 +530,6 @@ A board can mark how far a coordinator builds with one plain Markdown line betwe
 + [X] make move-to-done leave a divider line where it is when it moves the story above it to `done.md`
 + [X] cover each with Jest tests
 + [X] bump the patch version
-
-
---- build target --- [](?nt_divider=build-target)
 
 
 ### fix notethink's `useWorkerParsedDocs` so a doc whose text returns to an earli... [](?id=delegated-notegit-video-core-take-1&received_from=coordinator:notegit&sent=20261126T091014Z-94a3e7&status=code-review)

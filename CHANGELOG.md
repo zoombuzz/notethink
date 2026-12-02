@@ -4,6 +4,12 @@ All notable changes to the "notethink" extension will be documented in this file
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.4.66] - 2026-12-02
+
+### Changed
+
+- The release script `sh/git/merge-main.sh` now reads its arguments: `--help` or `-h` prints usage, and any other argument is refused with an error before anything is fetched, pushed or published. Run with no arguments it releases as before. No change to the extension.
+
 ## [0.4.65] - 2026-12-02
 
 ### Changed

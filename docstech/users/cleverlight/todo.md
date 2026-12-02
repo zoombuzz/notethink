@@ -1,7 +1,7 @@
 # Todo [](?nt_view=kanban)
 
 
-### Trim the guidance docs to what a reader needs [](?status=doing)
+### Trim the guidance docs to what a reader needs [](?status=code-review)
 
 The agent and contributor docs have grown long, and a long rules doc gets skimmed and stops working. Once done, each holds only the rules, the reasons that stop a revert and pointers, with nothing an agent can read for itself from the tree and nothing that repeats a rule held elsewhere.
 
@@ -27,6 +27,7 @@ The agent and contributor docs have grown long, and a long rules doc gets skimme
 #### Background
 
 + decision 2026-12-02 (operator): no wasted or peripheral information in the agent docs; anything an agent can easily see for itself is not duplicated there, so the docs stay short enough to work
++ decision 2026-12-02 (operator): the README's architecture diagram stays; it is restored unchanged above the data-flow paragraph
 + proceeded on the recommendation 2026-12-02, for the operator to confirm: `AUTHORING_GUIDE.md` and `CHANGELOG.md` are user documentation and are left out of this trim
 + delivered: `AGENTS.md`, `CODING_STANDARDS.md` and the README contributor half trimmed to rules, reasons that stop a revert and pointers; the chief-of-staff pack README's file table folded into a sentence and its `AGENTS.md` left whole, since the pack must stand alone for its readers
 + proceeded on the recommendation 2026-12-02, for the operator to confirm: `vsc-extension-quickstart.md` is deleted rather than rewritten, since `README.md` already covers setup

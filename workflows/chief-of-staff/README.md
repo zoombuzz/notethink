@@ -4,15 +4,7 @@ A small, self-contained pack for people who run coding agents against a `todo.md
 
 ## What is in the pack
 
-| File | What it is |
-|---|---|
-| [AGENTS.md](AGENTS.md) | the story rules every agent follows; start here |
-| [CLAUDE.md](CLAUDE.md) | a one-line file that imports `AGENTS.md` for agents that read that name |
-| [skills/what-next/SKILL.md](skills/what-next/SKILL.md) | picks the next story an agent can implement and plans it |
-| [skills/me-now/SKILL.md](skills/me-now/SKILL.md) | lists what you should do now to keep the agents busy |
-| [todo.md](todo.md) | the board, a worked example you can open in the viewer |
-| [done.md](done.md) | where finished stories go |
-| `scripts/move-to-done.mjs` | moves a finished story from `todo.md` to `done.md` |
+[AGENTS.md](AGENTS.md) holds the story rules every agent follows (start there), and `CLAUDE.md` imports it for agents that read that name. The skills [what-next](skills/what-next/SKILL.md) and [me-now](skills/me-now/SKILL.md) build on it, `scripts/move-to-done.mjs` retires finished stories, and [todo.md](todo.md) and [done.md](done.md) are a worked example board you can open in the viewer.
 
 ## Use it
 

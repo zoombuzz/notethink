@@ -31,7 +31,7 @@ const FLIP_CLASS_NAMES = {
  * - is_projecting: whether an optimistic post-drop projection is active (holds the FLIP gate open for it)
  * - columns / visible_columns: the full group list (indexed by droppable id) and the populated subset the board renders (the FLIP registry)
  * - apply_optimistic_move: seeds the client-side projection so the dropped card does not snap back
- * - axis / group_field / drag_disabled: the group axis, its field to write, and whether the axis is read-only (no drops)
+ * - axis / group_field / group_read_only: the group axis, its field to write, and whether the axis is read-only (a card drags within its group and never to another)
  * - animate_enabled: the kanban animate-transitions setting
  * - drag_reorder: what a drop writes, the story's own text moving in its file or ordering linetags only
  * - view: the owning ViewProps (notes, in-scope notes, post-message handler)
@@ -43,7 +43,7 @@ export interface UseLineViewDragParams {
     apply_optimistic_move: (move: KanbanMove) => void;
     axis: Axis;
     group_field: string;
-    drag_disabled: boolean;
+    group_read_only: boolean;
     animate_enabled: boolean;
     drag_reorder?: DragReorder;
     view: ViewProps;
@@ -85,7 +85,7 @@ export interface LineViewDragApi {
  *   projection-commit render.
  */
 export function useLineViewDrag(params: UseLineViewDragParams): LineViewDragApi {
-    const { is_projecting, columns, visible_columns, apply_optimistic_move, axis, group_field, drag_disabled, animate_enabled, view } = params;
+    const { is_projecting, columns, visible_columns, apply_optimistic_move, axis, group_field, group_read_only, animate_enabled, view } = params;
     const drag_reorder: DragReorder = params.drag_reorder ?? DRAG_REORDER_DEFAULT;
     const drag_active = useRef(false);
     const content_ref = useRef<HTMLDivElement>(null);
@@ -104,9 +104,9 @@ export function useLineViewDrag(params: UseLineViewDragParams): LineViewDragApi 
         flip_gate.release();
         // release the drag guard on the next macrotask, after the post-drop click has fired and been swallowed
         setTimeout(() => { drag_active.current = false; }, 0);
-        // a read-only group axis takes no drops (the cards are non-draggable too); ignore any drop that slips through
-        if (drag_disabled) { return; }
         if (!result.destination?.droppableId) { return; }
+        // a read-only group axis refuses a drop in another group; nothing is written or projected
+        if (group_read_only && result.destination.droppableId !== result.source.droppableId) { return; }
         const destination_column_seq = Number(result.destination?.droppableId);
         const destination_column = columns[destination_column_seq];
         if (!destination_column) { return; }
@@ -123,6 +123,7 @@ export function useLineViewDrag(params: UseLineViewDragParams): LineViewDragApi 
             destination_column_children: real_destination_children,
             destination_column_position: result.destination?.index || 0,
             group_field,
+            group_read_only,
             drag_reorder,
         };
         const payload = buildKanbanDragEndPayload(payload_input);
@@ -135,6 +136,7 @@ export function useLineViewDrag(params: UseLineViewDragParams): LineViewDragApi 
                 destination_column_value: destination_column.value,
                 destination_index: result.destination?.index ?? 0,
                 group_field,
+                group_read_only,
                 drag_reorder,
                 anchor_above_id: neighbours?.above?.stable_id,
                 anchor_below_id: neighbours?.below?.stable_id,
@@ -152,6 +154,6 @@ export function useLineViewDrag(params: UseLineViewDragParams): LineViewDragApi 
         gate: flip_gate,
         class_names: FLIP_CLASS_NAMES,
     });
-    debug('drag lifecycle wired: %d visible groups, disabled=%s', visible_columns.length, drag_disabled);
+    debug('drag lifecycle wired: %d visible groups, group_read_only=%s', visible_columns.length, group_read_only);
     return { content_ref, drag_active, handle_drag_start, handle_drag_end };
 }

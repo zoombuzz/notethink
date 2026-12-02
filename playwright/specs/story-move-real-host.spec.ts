@@ -13,6 +13,8 @@ import { freePort, openBoardInViewer, startWebHost, stopWebHost, webviewFrame } 
  * the file has moved on from, which the host must refuse and leave the file as it was.
  */
 const BUILD_TARGET_LINE = '--- build target ---';
+// the group a single opened board falls in when grouped by first level folder, since no folder is known for it
+const PROJECT_GROUP = 'untagged';
 
 interface StoryBlock { id: string; title: string; status: string; extra?: string[] }
 
@@ -33,6 +35,11 @@ function storyLines(story: StoryBlock): string[] {
 function boardText(order: string[], overrides: Record<string, Partial<StoryBlock>> = {}, stories: Record<string, StoryBlock> = STORIES): string {
     const entries = order.map(name => name === 'line' ? [BUILD_TARGET_LINE] : storyLines({ ...stories[name], ...overrides[name] }));
     return ['# Todo [](?nt_view=kanban)', '', '', ...entries.flatMap(entry => [...entry, '', '']).slice(0, -1)].join('\n');
+}
+
+// the same board as a line view, which groups by first level folder unless told otherwise
+function lineBoardText(order: string[]): string {
+    return boardText(order).replace('# Todo [](?nt_view=kanban)', '# Todo [](?nt_view=line)');
 }
 
 function nonBlank(text: string): string[] {
@@ -95,6 +102,7 @@ test.describe('A board drag moves the story in its file, on a real extension hos
             fenced: boardText(['alpha', 'beta'], {}, { alpha: fenced_alpha, beta: STORIES.beta }),
             stale: boardText(['alpha', 'beta', 'gamma']),
             second: boardText(['alpha', 'beta', 'gamma', 'delta']),
+            project: lineBoardText(['alpha', 'beta', 'gamma', 'delta']),
         };
         for (const [user, text] of Object.entries(boards)) {
             const dir = join(workspace, 'docstech', 'users', user);
@@ -188,6 +196,22 @@ test.describe('A board drag moves the story in its file, on a real extension hos
         const file = await readFile(page);
         expect(file.lines).toEqual([...nonBlank(boardText(['alpha', 'beta', 'gamma'])), 'typed after the drop']);
         await expect.poll(() => columnCards(fresh, 'doing')).toEqual(['Alpha', 'Beta', 'Gamma']);
+    });
+
+    test('a board grouped by project moves a story within its own project and writes no project field to the file', async ({ page }) => {
+        test.setTimeout(300_000);
+        await openBoardInViewer(page, port, 'project');
+        let frame = await viewerFrame(page);
+        await expect.poll(() => columnCards(frame, PROJECT_GROUP)).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta']);
+        expect((await readFile(page)).lines).toEqual(nonBlank(lineBoardText(['alpha', 'beta', 'gamma', 'delta'])));
+        frame = await viewerFrame(page);
+        await keyboardMove(page, frame, PROJECT_GROUP, 'Alpha', 'ArrowDown', 2);
+        await expect.poll(() => readFile(page).then(file => file.lines)).toEqual(nonBlank(lineBoardText(['beta', 'gamma', 'alpha', 'delta'])));
+        const after = await readFile(page);
+        expect(after.dirty).toBe(false);
+        expect(after.lines.join('\n')).not.toContain('nt_first_level_folder');
+        frame = await viewerFrame(page);
+        await expect.poll(() => columnCards(frame, PROJECT_GROUP)).toEqual(['Beta', 'Gamma', 'Alpha', 'Delta']);
     });
 
     test('a second drag straight after a first, before the board has refreshed, is either applied correctly or refused cleanly, never applied wrongly', async ({ page }) => {

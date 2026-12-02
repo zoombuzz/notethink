@@ -1,25 +1,24 @@
 # Prod-ready Results
-# Version: 0.4.63
-# Date: 2026-11-30T17:26:13Z
-# Tree: HEAD d563e30 plus the 0.4.63 working tree (156 changed or untracked paths)
-# Stories: say-plainly-where-the-build-target-line-moved-to, choose-whether-a-drag-moves-the-story-in-the-file, show-a-build-target-line-at-the-top-when-the-file-has-none, join-the-build-target-and-ready-to-push-lines-in-one-gap, draw-the-batch-line, show-story-sections-as-expandables, clear-the-virtual-caret-when-its-line-is-gone, drag-the-build-target-line-written-in-the-file, even-card-margins-and-shorter-body-ratios, collapse-sub-bullets-into-expandables, draw-board-lines-in-one-style, draggable-build-line (each doing -> code-review)
-# Ship verdict: Ready to ship: /push-prod will move the twelve stories to done.md
+# Version: 0.4.64
+# Date: 2026-12-02T08:11:00Z
+# Tree: HEAD 7d84ad6 plus the working tree (21 changed paths, 2 untracked)
+# Stories: drag-cards-on-a-board-grouped-by-project doing -> code-review
+# Ship verdict: Ready to ship: /push-prod will move "Drag cards on a board grouped by project" to done.md
 # ---
-Build | pass | production and dev bundles rebuilt by the Playwright script | fresh
+Build | pass | webpack build exit 0 | fresh
 Lint | pass | 0 errors, 6 warnings | fresh
-Project guards | not applicable | none for this project | skipped (no guard row)
-Dependency audit | pass | no known vulnerabilities | fresh
-CODING_STANDARDS | pass | mechanical checks and one inline pass | fresh
-Exposure | pass | public repository: scan clean, prose and fixtures read | fresh
-Jest | pass | 4426/4426 (197 files) | fresh
-Playwright | pass | 551/551 (550 first time, 1 flaky passed on retry) | fresh
-Story-state advance | pass | twelve stories doing -> code-review, move rehearsed for each | fresh
-Version bump | pass | 0.4.63 | already bumped
+Project guards | skipped (none for this project)
+Dependency audit | pass | no known vulnerabilities (high or critical) | fresh
+CODING_STANDARDS | pass | mechanical greps and inline pass clean | fresh
+Exposure | pass | public repository: scan clean, prose read | fresh
+Fleet fix check | pass | no hit for either check | fresh
+Jest | pass | 4442/4442 passed (197 files) | fresh
+Playwright | pass | 562/562 passed, 0 skipped | fresh
+Todo/Done | pass | board-format-check 0 findings | fresh
+Story-state advance | pass | doing -> code-review, move rehearsed (exit 0)
+Version bump | pass | 0.4.64
 # --- Fixed during review ---
-Comments: one block comment capitalised
-Duplication: the story slug helper and linetag pattern in storymoveops now come from coordinatorops
-Dead exports: three constants no longer exported
-Docs: authoring guide raised to 1.5.0 for the batch divider value, the stroke markers and folded sections
-Story records: one ship note rewritten as a decision, attempt narration reworded, one long bullet split
+Tests: removed a duplicate makeVirtualNote import in noteops.test.ts
+Board: rewrote the story's last Background line as a delivered line
 # --- Open ---
-Flaky: coordinator-views.spec.ts "writes nothing until Send is pressed, then posts one message naming the agent" failed once under full-suite load (send submit not found after the toggle click) and passed on retry; 15 repeats alone passed. The spec is not touched by this batch
+none

@@ -31,7 +31,7 @@ const debug = Debug("nodejs:notethink-views:KanbanBoard");
  * - display_options: cascaded into each rendered note
  * - view: owning view's ViewProps, source of per-note handlers
  * - orientation: 'columns' lays groups side by side (the default); 'rows' stacks them
- * - dragDisabled: true for a read-only group axis - groups render, but accept no drops
+ * - groupsLocked: true for a read-only group axis - a card drags within its own group and no other group takes it
  * - onDragStart / onDragEnd: drag responders owned by the parent LineView
  *
  * A 'columns' group windows through VirtualizedKanbanColumn only once its content exceeds the
@@ -43,9 +43,18 @@ export interface KanbanBoardProps {
     display_options: NoteDisplayOptions;
     view: ViewProps;
     orientation?: 'columns' | 'rows';
-    dragDisabled?: boolean;
+    groupsLocked?: boolean;
     onDragStart: (start: DragStart, provided: ResponderProvided) => void;
     onDragEnd: (result: DropResult, provided: ResponderProvided) => void;
+}
+
+/**
+ * The drag type a group's Droppable takes. A read-only axis gives each group its own type, so the drag
+ * library offers a card only the group it came from; a writable axis leaves every group on the shared
+ * default type, where a card may be dropped in any group.
+ */
+function groupDroppableType(column: KanbanColumnDescriptor, groups_locked: boolean | undefined): string | undefined {
+    return groups_locked ? `nt-group-${column.seq}` : undefined;
 }
 
 /**
@@ -54,7 +63,7 @@ export interface KanbanBoardProps {
  */
 // eslint-disable-next-line max-lines-per-function -- tracked: function-decomposition-wave2
 export default function KanbanBoard(boardProps: KanbanBoardProps): ReactElement {
-    const { visible_columns, display_options, view, orientation, dragDisabled, onDragStart, onDragEnd } = boardProps;
+    const { visible_columns, display_options, view, orientation, groupsLocked, onDragStart, onDragEnd } = boardProps;
     const board_ref = useRef<HTMLDivElement | null>(null);
     const groups_side_by_side = (orientation ?? 'columns') === 'columns';
     const layout = `${orientation ?? 'columns'}/${display_options.settings?.cardType ?? 'auto'}`;
@@ -107,7 +116,7 @@ export default function KanbanBoard(boardProps: KanbanBoardProps): ReactElement 
                             display_options={display_options}
                             view={view}
                             handlers={handlers}
-                            dragDisabled={dragDisabled}
+                            droppable_type={groupDroppableType(column, groupsLocked)}
                             card_height={board.cardHeight}
                             card_widths={board.cardWidths}
                             list_height={list_height}
@@ -115,7 +124,7 @@ export default function KanbanBoard(boardProps: KanbanBoardProps): ReactElement 
                             line_drag={board_lines.drags[i]}
                         />
                     ) : (
-                        <Droppable droppableId={`${column.seq}`}>
+                        <Droppable droppableId={`${column.seq}`} type={groupDroppableType(column, groupsLocked)}>
                             {(provided_drop) => (
                                 <KanbanColumn
                                     seq={column.seq || i}
@@ -136,7 +145,6 @@ export default function KanbanBoard(boardProps: KanbanBoardProps): ReactElement 
                                         display_options,
                                         view,
                                         handlers,
-                                        dragDisabled,
                                         card_height: groups_side_by_side ? undefined : board.cardHeight,
                                         body_height: groups_side_by_side ? board.cardHeight : undefined,
                                         card_widths: board.cardWidths,

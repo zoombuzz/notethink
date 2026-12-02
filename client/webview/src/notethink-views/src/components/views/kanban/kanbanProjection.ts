@@ -12,6 +12,7 @@ const debug = Debug("nodejs:notethink-views:kanbanProjection");
  * - destination_index: zero-based insertion slot within the destination group (clamped to valid range)
  * - group_field: the axis field the board groups by; defaults to 'status' so kanban is unchanged. The
  *   projection re-tags the dragged note on this field (or deletes it for the absent-value group).
+ * - group_read_only: the axis is computed (the first level folder), so the projection leaves the field alone
  * - drag_reorder: how the drop is written. `linetags` (the default here) holds the order with synthetic
  *   ordering weights; `fileOrder` holds it with a transient projected rank, since the file's own order is
  *   what the board shows once the text has moved
@@ -23,6 +24,7 @@ export interface KanbanMove {
     destination_column_value: string;
     destination_index: number;
     group_field?: string;
+    group_read_only?: boolean;
     drag_reorder?: DragReorder;
     anchor_above_id?: string;
     anchor_below_id?: string;
@@ -127,7 +129,7 @@ function buildCloneMap(
 ): Map<number, NoteProps> {
     const clone_map = new Map<number, NoteProps>();
     // first pass: apply the destination group's value to the dragged note's group field
-    const dragged_clone = cloneDraggedWithFieldValue(dragged_note, move.group_field ?? 'status', move.destination_column_value);
+    const dragged_clone = move.group_read_only ? dragged_note : cloneDraggedWithFieldValue(dragged_note, move.group_field ?? 'status', move.destination_column_value);
     clone_map.set(dragged_note.seq, dragged_clone);
     // second pass: apply synthetic weight to every position in the ordered destination list
     for (let i = 0; i < dest_members.length; i++) {

@@ -6,7 +6,7 @@ import {
     type DraggableStateSnapshot,
 } from '@hello-pangea/dnd';
 import { buildChildNoteDisplayOptions } from "../../../lib/noteui";
-import { kanbanDraggableId } from "../../../lib/noteops";
+import { cardIsDraggable, kanbanDraggableId } from "../../../lib/noteops";
 import type { ViewProps } from "../../../types/ViewProps";
 import type { NoteProps, NoteDisplayOptions, NoteHandlers } from "../../../types/NoteProps";
 import GenericNote from "../../notes/GenericNote";
@@ -55,7 +55,6 @@ export interface BoardCardArgs {
     display_options: NoteDisplayOptions;
     view: ViewProps;
     handlers?: NoteHandlers;
-    dragDisabled?: boolean;
     card_height?: number;
     body_height?: number;
     card_widths: Record<string, number>;
@@ -65,10 +64,11 @@ export interface BoardCardArgs {
 /**
  * Renders one card as a plain function, not a component, so dnd and the FLIP layer see exactly
  * the tree the board would build inline. `handlers` defaults to `view.handlers`; pass a hoisted,
- * stable object instead to keep GenericNote's memo from seeing a fresh one every render.
+ * stable object instead to keep GenericNote's memo from seeing a fresh one every render. A virtual
+ * card (one no file holds) is never draggable, since a drop of it could not be written anywhere.
  */
 export function renderBoardCard(args: BoardCardArgs): ReactElement {
-    const { note, index, display_options, view, handlers, dragDisabled, card_height, body_height, card_widths, clone } = args;
+    const { note, index, display_options, view, handlers, card_height, body_height, card_widths, clone } = args;
     const draggable_id = kanbanDraggableId(note);
     const note_handlers = handlers ?? {
         click: view.handlers?.click,
@@ -102,7 +102,7 @@ export function renderBoardCard(args: BoardCardArgs): ReactElement {
     // renderClone already supplies provided/snapshot; skip nesting another <Draggable>
     if (clone) { return renderCard(clone.provided, clone.snapshot); }
     return (
-        <Draggable key={draggable_id} draggableId={draggable_id} index={index} isDragDisabled={dragDisabled}>
+        <Draggable key={draggable_id} draggableId={draggable_id} index={index} isDragDisabled={!cardIsDraggable(note)}>
             {(provided_drag, snapshot_drag) => renderCard(provided_drag, snapshot_drag)}
         </Draggable>
     );

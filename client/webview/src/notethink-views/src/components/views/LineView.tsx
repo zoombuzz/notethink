@@ -28,7 +28,8 @@ const debug = Debug("nodejs:notethink-views:LineView");
  * supplies its own group-by axis.
  * - axis: the categorical axis to group by. A preset (kanban) supplies it directly (status); otherwise
  *   LineView resolves the group-by key from the selection or the nt_group_by vote and builds the axis from
- *   it. A drop writes this axis's field; drag is disabled when the axis is read-only (the first level folder).
+ *   it. A drop writes this axis's field; when the axis is read-only (the first level folder) a card drags within
+ *   its own group only and the drop writes the order alone.
  */
 export interface LineViewProps extends ViewProps {
     axis?: Axis;
@@ -80,8 +81,8 @@ export default function LineView(props: LineViewProps): ReactElement {
         const key = resolveGroupByAxisKey(props.notes, props.display_options?.focused_notes, props.display_options?.settings?.groupBy);
         return axisForGroupByKey(key, props.notes);
     }, [props.axis, props.notes, props.display_options?.focused_notes, props.display_options?.settings?.groupBy]);
-    // a read-only axis (e.g. the first level folder) takes no drops - moving a card would move a file on disk
-    const drag_disabled = !isAxisWritable(axis);
+    // a read-only axis (the first level folder) takes no group change, since a card in another group would be in another file
+    const group_read_only = !isAxisWritable(axis);
     const group_field = axisField(axis);
     // orientation is a LineView setting: columns (kanban default) lay groups side by side, rows stack them
     const orientation: 'columns' | 'rows' = props.display_options?.settings?.orientation ?? 'columns';
@@ -130,7 +131,7 @@ export default function LineView(props: LineViewProps): ReactElement {
         apply_optimistic_move: applyOptimisticMove,
         axis,
         group_field,
-        drag_disabled,
+        group_read_only,
         animate_enabled: display_options.settings?.animateTransitions ?? true,
         drag_reorder,
         view: props,
@@ -160,7 +161,7 @@ export default function LineView(props: LineViewProps): ReactElement {
                 display_options={display_options}
                 view={props}
                 orientation={orientation}
-                dragDisabled={drag_disabled}
+                groupsLocked={group_read_only}
                 onDragStart={drag.handle_drag_start}
                 onDragEnd={drag.handle_drag_end}
             />

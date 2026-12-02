@@ -36,6 +36,7 @@ import {
     kanbanColumnValue,
     notesInKanbanColumn,
     kanbanDraggableId,
+    cardIsDraggable,
     noteOrder,
     findFirstIncompleteTaskSeq,
     formatColumnLabel,
@@ -1779,5 +1780,12 @@ describe('isInnermostHighlighted', () => {
         expect(isInnermostHighlighted(makeNote({ seq: 1, selected: true, display_options }))).toBe(false);
         expect(isInnermostHighlighted({ ...child, display_options })).toBe(true);
         expect(isInnermostHighlighted(makeNote({ seq: 1, selected: true, display_options: { id: 'v', cropped_selected_seqs: [1], selected_notes: [makeNote({ seq: 1 })] } }))).toBe(true);
+    });
+});
+
+describe('cardIsDraggable', () => {
+    it('is true for a story card and false for a virtual session card', () => {
+        expect(cardIsDraggable(makeNote())).toBe(true);
+        expect(cardIsDraggable(makeVirtualNote({ namespace: 'agent', key: 'k', headline: 'session' }))).toBe(false);
     });
 });

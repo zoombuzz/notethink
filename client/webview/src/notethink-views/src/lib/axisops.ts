@@ -137,7 +137,7 @@ export function axisField(axis: Axis): string {
     return Array.isArray(spec.field) ? spec.field.join(':') : spec.field;
 }
 
-/** an axis is writable unless it explicitly opts out (`writable: false`); read-only axes take no drops */
+/** an axis is writable unless it explicitly opts out (`writable: false`); a read-only axis takes no group change, though a card may still be reordered within its group */
 export function isAxisWritable(axis: Axis): boolean {
     return normalizeAxis(axis).writable !== false;
 }

@@ -343,8 +343,10 @@ semantics as `nt_view`), and the Line board labels the resolved key as
 **Drag depends on what you grouped by.** Grouping by an authored attribute lets
 you **drag a card between groups to rewrite that attribute** - drop a card in the
 `bob` group and its `assignee` becomes `bob`. Grouping by `nt_first_level_folder`
-is **read-only**: dragging a card between folder groups is disabled, because it
-would mean moving the file on disk.
+is **read-only** for a group change: a card drags within its own project and the
+drop reorders it as the Drag reorder setting says, but a card released over another
+project's group goes back and nothing is written, because moving it would mean
+moving the file on disk. The drop never writes `nt_first_level_folder`.
 
 **What a drop writes: the Drag reorder setting.** By default (`Updates file order`,
 `notethink.settings.view.specific.kanban.dragReorder` set to `fileOrder`) a drop

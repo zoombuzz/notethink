@@ -1,24 +1,6 @@
 # Todo [](?nt_view=kanban)
 
 
-### Make merge-main refuse arguments it does not know [](?status=code-review)
-
-`sh/git/merge-main.sh` reads none of its arguments, so a mistyped option or `--help` starts a real merge to `main` and publishes to the Marketplace and Open VSX. Once done, the script runs a release only when called with no arguments or with options it knows, prints usage for `--help`, and refuses anything else before `main` moves.
-
-#### Tasks
-
-+ [X] add an option loop to `sh/git/merge-main.sh` that runs before the package check and the fetch
-  + `--help` and `-h` print usage and exit 0
-  + any other argument prints an unknown-argument error and exits non-zero
-+ [X] add a test that runs the script with `--help` and with an unknown argument and asserts neither reaches the fetch
-+ [X] bump the patch version
-
-#### Background
-
-+ measured 2026-12-02: the script references no positional parameter, so every argument is ignored and the release runs
-+ delivered: option loop in `sh/git/merge-main.sh` (usage, exit 0 for `-h`/`--help`, exit 2 for anything else); `scripts/merge-main.test.js` runs it against fake git/pnpm/node that record and fail, proving neither case reaches a tool; 0.4.66
-
-
 --- build target --- [](?nt_divider=build-target)
 
 

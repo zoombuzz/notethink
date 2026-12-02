@@ -43,6 +43,17 @@ for arg in "$@"; do
 	esac
 done
 
+# refuse before main moves when the tree has uncommitted changes, since the stores are published from the working tree and would carry edits that no commit on main has
+if ! TREE_STATUS="$(git -C "$REPO_DIR" status --porcelain)"; then
+	echo "merge-main.sh: could not read the working tree status" >&2
+	exit 1
+fi
+if [ -n "$TREE_STATUS" ]; then
+	echo "merge-main.sh: the working tree has uncommitted changes; commit or stash them before releasing:" >&2
+	echo "$TREE_STATUS" >&2
+	exit 1
+fi
+
 # refuse to release before main moves if the package would carry a local env file, since those hold the store tokens
 PACKAGE_FILES="$(pnpm -C "$REPO_DIR" exec vsce ls --no-dependencies)"
 if grep -qE '(^|/)\.env' <<<"$PACKAGE_FILES"; then

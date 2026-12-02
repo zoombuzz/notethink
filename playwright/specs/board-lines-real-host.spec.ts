@@ -120,6 +120,8 @@ test.describe('Build and ship lines on a real extension host with a board on dis
         let frame = await viewerFrame();
         const build = frame.locator(BUILD_TARGET);
         await expect(build).toHaveCount(1);
+        // the line is focusable only once the board's lines are movable, so focus waits for its tabindex
+        await expect(build).toHaveAttribute('tabindex', '0');
         await build.focus();
         await expect(build).toBeFocused();
         await page.keyboard.press('ArrowDown');
@@ -133,6 +135,8 @@ test.describe('Build and ship lines on a real extension host with a board on dis
         // the board holds no sent tag, and exactly one build target line
         expect((await editorLines()).some(line => line.includes('sent='))).toBe(false);
         frame = await viewerFrame();
+        // the moved line draws first as an unmovable rule, then remounts as the movable one, so wait for its tabindex
+        await expect(frame.locator(BUILD_TARGET)).toHaveAttribute('tabindex', '0');
         await frame.locator(BUILD_TARGET).focus();
         await expect(frame.locator(BUILD_TARGET)).toBeFocused();
         await page.keyboard.press('ArrowUp');

@@ -1,26 +1,26 @@
 # Prod-ready Results
-# Version: 0.4.66
-# Date: 2026-12-02T11:05:00Z
-# Tree: HEAD an earlier commit plus CHANGELOG.md, package.json, sh/git/merge-main.sh, scripts/merge-main.test.js, the story board and the two test reports
-# Stories: make-merge-main-refuse-arguments-it-does-not-know doing -> code-review
-# Ship verdict: Ready to ship: /push-prod will move "Make merge-main refuse arguments it does not know" to done.md
+# Version: 0.4.68
+# Date: 2026-12-02T17:12:00Z
+# Tree: HEAD an earlier commit plus CHANGELOG.md, package.json, playwright/specs/board-lines-real-host.spec.ts, scripts/merge-main.test.js, sh/git/merge-main.sh, the story board and the two test reports
+# Stories: make-merge-main-refuse-a-working-tree-with-uncommitted-changes doing -> code-review; make-the-build-target-line-key-move-spec-reliable doing -> code-review; make-the-coordinator-send-spec-reliable-under-load doing (held, not built)
+# Ship verdict: Ready to ship: /push-prod will move the two code-review stories to done.md; the third stays at doing, held on an open policy question
 # ---
-Overseer inbox | skipped | no overseer running | n/a
-Story-state intake | ok | 1 at doing | fresh
-Story reconciliation | ok | all tasks already ticked, evidence in the diff | fresh
-Build | ok | built by test-playwright:run | fresh
-Lint | ok | green | reused (green at 2026-12-02T10:20:41Z)
+Overseer inbox | skipped | no overseer review (ABSENT) | n/a
+Story-state intake | ok | 3 at doing | fresh
+Story reconciliation | ok | all tasks ticked on the two built stories; third unbuilt by design | fresh
+Build | ok | built by the test-playwright script | reused (green at 2026-12-02T17:07:07Z)
+Lint | ok | 0 errors, 6 warnings | fresh
 Project guards | skipped | none for this project | n/a
-Dependency audit | ok | no known vulnerabilities | fresh
-CODING_STANDARDS | ok | mechanical greps and inline pass clean | fresh
-Exposure | ok | public: scan clean, judgement pass clean | fresh
-Fleet fix check | ok | no hit on either check | fresh
-Jest | ok | 4451/4451 passed (198 files) | reused (green at 2026-12-02T10:20:58Z)
-Playwright | ok | 562/562 passed, no flaky | fresh
-Todo/Done | ok | board format 0 findings, move rehearsal exit 0 | fresh
-Story-state advance | ok | doing -> code-review | fresh
-Version bump | ok | 0.4.66 | n/a
+Dependency audit | skipped | no step run in this close | n/a
+CODING_STANDARDS | ok | mechanical checks and inline pass clean | fresh
+Exposure | ok | public: scan clean, reading clean | fresh
+Fleet fix check | ok | no hit | fresh
+Jest | ok | 4455/4455 passed (198 files) | fresh
+Playwright | ok | 562/562 passed | reused (green at 2026-12-02T17:07:07Z, app tree unchanged)
+Todo/Done | ok | board format 0 findings | fresh
+Story-state advance | ok | two stories doing -> code-review, move rehearsed | fresh
+Version bump | ok | 0.4.68 | n/a
 # --- Fixed during review ---
 none
 # --- Open ---
-none
+make-the-coordinator-send-spec-reliable-under-load is held at doing with its tasks unticked and an open policy question for the coordinator's review page

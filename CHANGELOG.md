@@ -4,6 +4,18 @@ All notable changes to the "notethink" extension will be documented in this file
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.4.68] - 2026-12-02
+
+### Fixed
+
+- The real-host test for moving the build target line by key no longer fails intermittently: after a move the line is drawn first as a plain rule and then as the movable one, and the test now waits for the movable line before focusing it. No change to the extension.
+
+## [0.4.67] - 2026-12-02
+
+### Changed
+
+- The release script `sh/git/merge-main.sh` now refuses to run when the working tree has any uncommitted change, naming the files, before it checks the package, fetches or moves `main`, so a published package always matches a commit on `main`. No change to the extension.
+
 ## [0.4.66] - 2026-12-02
 
 ### Changed

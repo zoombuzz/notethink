@@ -1,6 +1,139 @@
 # Todo [](?nt_view=kanban)
 
 
+### Make the build target line easy to drag [](?tokens_estimated=8)
+
+Dragging the build target line on a board goes wrong in several ways. Its label text can be selected. A press on it sometimes starts a text selection over the cards beneath, and the drag moves that selection instead of the line. It is a thin target with no hover feedback, unlike the gap between two groups. After a drop, a second spinner appears beside the line, a moved message is squeezed in beside it, and the line cannot be dragged again for a while, so moving it five or six stories down in a run of short drags is unreliable. And once, straight after two moves in one project's board file, that project's whole group vanished from a folder board grouped by project, with no error logged. Once done, the line's text cannot be selected, a press on it always drags the line, it thickens on hover like a group gap, it can be dragged again the moment it is drawn in its new place, the only spinner is the one at the top, a failed move is reported under Warnings, and moving the line never drops a group from the board.
+
+#### Tasks
+
++ [ ] stop every board line's label and rule being selectable as text
+  + `.divider` in `BoardLines.module.scss` sets no `user-select`; `.dividerLabel` sets only `pointer-events: none`
+  + applies to every line `LabelledRule` draws (`BoardLines.tsx:60`): written dividers, the ship line and the build target line
++ [ ] stop a press on the line starting a text selection or a card drag
+  + `handlePointerDown` in `buildlinehooks.ts:222` takes pointer capture but never calls `preventDefault()`; `GroupSeparator.tsx:74` does
+  + a press anywhere in the line's grab band moves the line, never the card under it
++ [ ] thicken the movable build target line on hover, focus and drag, matching the group gap
+  + the group gap is `.groupSeparator` in `ViewRenderer.module.scss:1766`: `user-select: none`, filled with `--vscode-focusBorder` on hover, focus-visible and drag
+  + only the movable line (`.draggable`) thickens; a line that cannot be moved stays as it is
+  + in columns and in rows orientation
++ [ ] make the line draggable the moment it is drawn in its new place, so drag after drag works
+  + cause, inferred from the code: the line is drawn from the parsed file, but its drag slot comes from the host's activity snapshot (`boardlinehooks.ts:21-25`, `snapshot?.board_lines`), so after a drop the line is drawn as the plain, unmovable rule until the next snapshot arrives
+  + confirm the cause first, then make the drawn line and its drag come from the same source
++ [ ] remove the moved message shown beside the line after a drop
+  + `MOVED_NOTICE_MS` and the moved message in `buildlinehooks.ts:22`, `:196`, the notice in `BoardLines.tsx:171`, and its l10n strings
++ [ ] remove the spinner beside the line, and mark the move as pending work on the one spinner at the top
+  + the extra spinner: `BoardLines.tsx:170` (`controls.moving`)
+  + the top spinner: `BreadcrumbTrail.tsx:120`, driven by `markPending` / `clearPending` from `usePendingWorkContext`, as `useGroupBreadth.ts:21-30` uses it
+  + keep the move's in-flight state for screen readers, through the line's `aria-valuetext`, with nothing drawn beside the line
++ [ ] report a refused or lost move under Warnings, and flash the Warnings tab when one arrives
+  + today a refusal or a move not arriving within `MOVE_ARRIVAL_TIMEOUT_MS` is told beside the line (`buildlinehooks.ts:21`, `BoardLines.tsx:171`); nothing is drawn beside the line any more
+  + the Warnings tab today shows only for collisions and opens the Collisions drawer (`BreadcrumbTrail.tsx:27-29`, `:123`)
++ [ ] find why a group vanished from the board after the line was moved, and fix it
+  + reproduce on a folder board grouped by project, moving the line several times in one file while other board files change on disk
+  + follow the `@hello-pangea/dnd` invariant errors in Background as a lead: a card drag starting under the line
+  + if it cannot be reproduced, write down what was tried and the next measurement, and leave this task open
++ [ ] forward uncaught webview errors and unhandled rejections to the extension log
+  + today only a React render error reaches it, posted as `renderError` from `NoteRenderer.tsx:82`, so an error thrown in a pointer handler leaves no trace
++ [ ] cover with Jest and Playwright
+  + Jest: `BoardLines.test.tsx`, and a new `buildlinehooks.test.ts` beside the hook
+  + Playwright, `board-lines-real-host.spec.ts`: press on the label and drag, the line moves, no text is selected and no card moves
+  + Playwright, `board-lines-real-host.spec.ts`: six drags in a row, each confirmed straight after the line is redrawn, take the line six stories down
+  + Playwright, `board-lines.spec.ts`: hover thickens the movable line in columns and rows; the only spinner during a move is the top one; a refused move flashes the Warnings tab and lists the failure
+  + Playwright, `board-lines.spec.ts`: rewrite the cases that assert the spinner beside the line, the moved message and the refusal told beside the line (`:642`, `:742`)
++ [ ] bump the patch version
+
+#### Review
+
++ acceptance: pressing on the line's label and dragging moves the line and selects no text
++ acceptance: the line can be dragged again as soon as it is drawn in its new place, and six drags in a row move it six stories
++ acceptance: no spinner or message is drawn beside the line at any point in a move
++ acceptance: after any number of moves, every group the board showed before is still drawn
++ manual: drag the build target line five or six stories down on a large folder board grouped by project while other board files are changing on disk
+
+#### Background
+
++ builds on: [Drag the build target line written in the file](done.md?nt_ref=drag-the-build-target-line-written-in-the-file), `DraggableBuildTargetLine` in `BoardLines.tsx` and `useBuildLineControls` in `buildlinehooks.ts`; extend them, add no second drag path
++ builds on: the pending-work spinner (`usePendingWorkContext`) and the Warnings tab in `BreadcrumbTrail.tsx`; add no second spinner or warnings surface
++ follows PATTERNS.md > "Accessible drag and resize affordances": the line already has the separator role, a keyboard path and pointer capture; keep them
++ decision 2026-12-02 (operator): no board line's text is ever selectable
++ decision 2026-12-02 (operator): the line thickens on hover so it is easier to grab, consistent with the hover on the gap between groups
++ decision 2026-12-02 (operator): there is one spinner, at the top, so users always know where to look; no other element draws its own
++ decision 2026-12-02 (operator): no message is shown after a move; this reverses the moved message from [Say plainly where the build target line moved to](done.md?nt_ref=say-plainly-where-the-build-target-line-moved-to)
++ decision 2026-12-02 (operator): as soon as the line is drawn in its new place it can be dragged again, because a long move is made as several short drags in a row
++ decision 2026-12-02 (operator): a refused or lost move is shown in Warnings, and the Warnings tab flashes
++ decision 2026-12-02 (operator): the confirm on each drop stays
++ decision 2026-12-02 (agent's call, within the group gap's look): the line's grab band fills the gap between the two cards around it (20px in columns, 8px in rows, `--nt-group-gap` in `ViewRenderer.module.scss`), and on hover, focus and drag the rule becomes an 8px band in `--vscode-focusBorder`, the group gap's width, with the label kept readable on it and no card moved
++ decision 2026-12-02 (agent's call, within the Warnings tab): the tab shows while there is a collision or a failed move; its drawer lists the failed move above the collisions; the failure clears on the next move that lands; the flash is a short pulse, skipped under `prefers-reduced-motion`
++ decision 2026-12-02 (agent's call, within the pending-work spinner): a move marks the key `boardLineMove:<doc path>` when the confirmed move is posted, and clears it when the line is drawn at the confirmed gap (the arrival check at `buildlinehooks.ts:196`), on a refusal, or at `MOVE_ARRIVAL_TIMEOUT_MS`
++ decision 2026-12-02 (agent's call, within the existing board store): a failed move is held per board file in the module-level store `buildlinehooks.ts` already keeps for notices, read through a hook by the view's toolbar, so the one trail on the panel shows it; the drawer names the board file of each failure, since a folder board holds several
++ decision 2026-12-02 (agent's call, within the drag's two sources): the parsed file wins for where the line is, so the drag's slot comes from the divider in the notes; the activity snapshot still supplies the ship line and the in-flight floor, which the file cannot
++ decision 2026-12-02 (agent's call, within the existing message): uncaught errors and unhandled rejections are posted as `renderError` from listeners mounted once in the webview, and the host logs them as it logs a render error
++ evidence 2026-12-02: the extension's log shows both moves of the line, 14 seconds apart, each landing cleanly in the file, and no error
++ evidence 2026-12-02: the board still counted the file after its group vanished, and its story count suggests the file's stories were still merged, so the group was lost when the groups were built, not when the file was read (inferred, not reproduced)
++ evidence 2026-12-02: three `Uncaught Error: Invariant failed` render errors, the message `@hello-pangea/dnd` throws, were logged minutes later in the same window
++ ruled out, read from the code:
+  + a delete event: the board still counted the file
+  + a stuck optimistic projection: `useProjectedNotes.ts` clears it within 1.5s, and the group stayed gone
+  + a slow or failed parse: `mergeAggregateRoot.ts:755` keeps a file's last stories until a new parse lands
+  + a hidden group setting: the group was set to shown
+
+
+### Make merge-main refuse a working tree with uncommitted changes [](?status=code-review)
+
+`sh/git/merge-main.sh` fast-forwards `main` to the local `staging` ref, then builds and publishes the extension from the working tree. A tree carrying uncommitted edits therefore publishes a package that matches no commit on `main`. Once done, the script refuses to run before `main` moves when the tree has any uncommitted change, and says which files.
+
+#### Tasks
+
++ [X] refuse before the package check and the fetch when `git status --porcelain` reports anything, listing the paths
++ [X] cover the refusal and the clean-tree path in `scripts/merge-main.test.js` with the existing fakes
++ [X] bump the patch version
+
+#### Background
+
++ measured 2026-12-02: the publish steps run `vsce publish` and `ovsx publish` from the working tree, which packages `README.md`, `CHANGELOG.md` and `package.json` as they stand on disk
++ decision 2026-12-02 (operator): go
+
+
+### Make the build target line key move spec reliable [](?status=code-review)
+
+A real-host Playwright case for moving the build target line from the keyboard failed its focus check twice and then passed twice, in a close whose diff touched only docs. Once done, the case passes every time in a full run, and any fault in the line's focus handling behind it is fixed.
+
+#### Tasks
+
++ [X] reproduce the failure and find what the focus check races
++ [X] fix the cause, in the line's focus handling or in the spec, without loosening the assertion
++ [X] bump the patch version
+
+#### Background
+
++ evidence 2026-12-02: `playwright/specs/board-lines-real-host.spec.ts:96`, the build target line key move, failed `toBeFocused` in a full run and again alone, then passed alone and in a second full run of 562
++ the close's diff held only docs, `.vscodeignore` and the version, and the spec builds its own workspace in a temp directory, so the diff did not reach it
++ cause: after the first move the line is drawn first as the plain rule (no tabindex) and then remounted as the movable one, so a `focus()` in between is a no-op; the spec now waits for `tabindex="0"` before each focus, reproduced 4 of 12 under 3 workers and 30 of 30 green after
++ decision 2026-12-02 (operator): go
+
+
+### Make the coordinator send spec reliable under load [](?status=doing&tokens_estimated=1)
+
+A Playwright case for the coordinator panel failed once in a full run and passed on retry, because the send button was not found straight after the toggle was clicked. Once done, the case passes every time in a full run, and any fault in the panel behind it is fixed.
+
+#### Tasks
+
++ [ ] reproduce the failure under load and find what the click races
++ [ ] fix the cause, in the panel or in the spec, without loosening the assertion
++ [ ] bump the patch version
+
+#### Background
+
++ evidence 2026-11-30: `playwright/specs/coordinator-views.spec.ts:171`, "writes nothing until Send is pressed, then posts one message naming the agent", failed once in a 551-case run and passed on retry; alone it passed 15 of 15
++ the cause is not known; the load explanation is inferred
++ not reproduced 2026-12-02: the case passed 12 of 12 at 3 workers, 84 of 84 of the file at 10 workers, 30 of 30 under 25x CPU throttle, and 150 of 150 of the send group at 12 workers under 8x throttle; one full run (576 cases, 10 workers) passed it
++ ruled out: no harness timer or host reply posts a second snapshot, and a repost with the same coordinator keeps the open form and its text; only a snapshot listing no coordinator unmounts the row and loses the form
++ not reproduced 2026-12-02 in 6 further full runs (561 cases, default workers) with the row's mount, unmount and snapshot count recorded and a trace kept on failure: the case passed every time and the row was never recorded failing; the likeliest cause is a coordinator-less snapshot or a docs change unmounting the row mid-click, unproven
++ decision 2026-12-02 (operator): go
++ open question (policy): two agents could not reproduce the failure in dozens of runs of the case, 7 of them full-suite runs, so no fix rests on evidence; keep the story open for the next recurrence, make the panel keep a half-typed message when a snapshot briefly lists no coordinator (the only known way to lose the form, unproven as the cause), or close it as not reproduced
+
+
 --- build target --- [](?nt_divider=build-target)
 
 

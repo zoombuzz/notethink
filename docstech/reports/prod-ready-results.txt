@@ -1,23 +1,26 @@
 # Prod-ready Results
-# Version: 0.4.65
-# Date: 2026-12-02T09:35:00Z
-# Tree: HEAD 0f1cc92 plus the working tree (9 changed paths: 8 docs, config and board files, 1 deletion, plus the 3 reports)
-# Stories: trim-the-guidance-docs-to-what-a-reader-needs doing -> code-review
-# Ship verdict: Ready to ship: /push-prod will move "Trim the guidance docs to what a reader needs" to done.md
+# Version: 0.4.66
+# Date: 2026-12-02T11:05:00Z
+# Tree: HEAD d28b2e3 plus CHANGELOG.md, package.json, sh/git/merge-main.sh, scripts/merge-main.test.js, the story board and the two test reports
+# Stories: make-merge-main-refuse-arguments-it-does-not-know doing -> code-review
+# Ship verdict: Ready to ship: /push-prod will move "Make merge-main refuse arguments it does not know" to done.md
 # ---
-Build | pass | webpack build exit 0 | fresh
-Lint | pass | 0 errors, 6 warnings | fresh
-Project guards | skipped (none for this project)
-Dependency audit | pass | no known vulnerabilities | fresh
-CODING_STANDARDS | pass | mechanical greps and inline pass clean; ledger sampled, headings and references checked | fresh
-Exposure | pass | public repository: scan clean, prose read | fresh
-Fleet fix check | pass | no hit for either check | fresh
-Jest | pass | 4442/4442 passed (197 suites) | fresh
-Playwright | pass | 562/562 passed, 0 skipped | fresh
-Todo/Done | pass | board-format-check 0 findings | fresh
-Story-state advance | pass | doing -> code-review, move rehearsed (exit 0)
-Version bump | pass | 0.4.65
+Overseer inbox | skipped | no overseer running | n/a
+Story-state intake | ok | 1 at doing | fresh
+Story reconciliation | ok | all tasks already ticked, evidence in the diff | fresh
+Build | ok | built by test-playwright:run | fresh
+Lint | ok | green | reused (green at 2026-12-02T10:20:41Z)
+Project guards | skipped | none for this project | n/a
+Dependency audit | ok | no known vulnerabilities | fresh
+CODING_STANDARDS | ok | mechanical greps and inline pass clean | fresh
+Exposure | ok | public: scan clean, judgement pass clean | fresh
+Fleet fix check | ok | no hit on either check | fresh
+Jest | ok | 4451/4451 passed (198 files) | reused (green at 2026-12-02T10:20:58Z)
+Playwright | ok | 562/562 passed, no flaky | fresh
+Todo/Done | ok | board format 0 findings, move rehearsal exit 0 | fresh
+Story-state advance | ok | doing -> code-review | fresh
+Version bump | ok | 0.4.66 | n/a
 # --- Fixed during review ---
 none
 # --- Open ---
-board-lines-real-host build-target key spec failed twice (toBeFocused) under host load on the first full run, then passed alone and in the full rerun; no code in the diff reaches it.
+none

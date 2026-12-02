@@ -19,6 +19,30 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$SCRIPT_DIR/../.."
 EXTENSION_ID="NoteThink.notethink"
 
+usage() {
+	cat <<'USAGE'
+usage: merge-main.sh [-h|--help]
+
+merges staging into main, pushes main, and releases the extension to the VS Code Marketplace
+and Open VSX. takes no other arguments: with none, it runs the release.
+USAGE
+}
+
+# parse arguments before anything touches git, the package or a store
+for arg in "$@"; do
+	case "$arg" in
+		-h|--help)
+			usage
+			exit 0
+			;;
+		*)
+			echo "merge-main.sh: unknown argument: $arg" >&2
+			usage >&2
+			exit 2
+			;;
+	esac
+done
+
 # refuse to release before main moves if the package would carry a local env file, since those hold the store tokens
 PACKAGE_FILES="$(pnpm -C "$REPO_DIR" exec vsce ls --no-dependencies)"
 if grep -qE '(^|/)\.env' <<<"$PACKAGE_FILES"; then

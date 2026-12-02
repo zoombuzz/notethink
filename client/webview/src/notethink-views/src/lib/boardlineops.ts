@@ -1,6 +1,6 @@
 import { normaliseActivityPath, storyKeyForNote, type ActivityStoryKey } from "./agentactivityops";
 import { hasBoardFiles } from "./coordinatorops";
-import { dividersForNotes } from "./dividerops";
+import { placedDividers } from "./dividerops";
 import { isStoryNote } from "./progressops";
 import type { ActivityBoardLines } from "../types/AgentActivity";
 import type { NoteDivider, NoteProps } from "../types/NoteProps";
@@ -130,6 +130,23 @@ function boardWithoutLine(keys: ReadonlyArray<ActivityStoryKey | undefined>, boa
 }
 
 /**
+ * A build target line written in a board file, as the cards of the list place it: the slot it is drawn in and
+ * the offset it begins at in that file and the path of its file. It comes from the parsed file, which is current the moment a move lands, where the
+ * board's lines come from the host's activity snapshot, which follows.
+ */
+export interface WrittenBuildLine {
+    slot: number;
+    offset: number;
+    doc_path: string;
+}
+
+// the written line of a board's file, the lowest where the list shows several
+function writtenLineOf(board: ActivityBoardLines, written: ReadonlyArray<WrittenBuildLine>): WrittenBuildLine | undefined {
+    const own = written.filter(line => normaliseActivityPath(line.doc_path) === normaliseActivityPath(board.doc_path));
+    return own.length > 0 ? own[own.length - 1] : undefined;
+}
+
+/**
  * The ship line to draw among a list of cards, as slots (see BoardLineSlots), empty throughout when none
  * applies. The board is the first one that holds one of the cards; cards that are not stories
  * of that board are stepped over. The line is drawn only when the board's stories appear in board order:
@@ -140,13 +157,13 @@ function boardWithoutLine(keys: ReadonlyArray<ActivityStoryKey | undefined>, boa
  * line draws it first), and when every card sits above it, after the last (so it draws last). A ship
  * line that marks no story is not drawn.
  */
-export function boardLineSlots(keys: ReadonlyArray<ActivityStoryKey | undefined>, boards: ReadonlyArray<ActivityBoardLines>): BoardLineSlots {
+export function boardLineSlots(keys: ReadonlyArray<ActivityStoryKey | undefined>, boards: ReadonlyArray<ActivityBoardLines>, written: ReadonlyArray<WrittenBuildLine> = []): BoardLineSlots {
     const slots: BoardLineSlots = Array.from({ length: keys.length + 1 }, () => []);
     const found = boardOfCards(keys, boards);
     if (found && found.board.ship_after > 0) { slots[slotAfter(found.placed, found.board.ship_after)].push('ship'); }
     // a board with no written build target line shows one before its first card, in board order or not
     const top = boardWithoutLine(keys, boards);
-    if (top) { slots[firstStoryPosition(keys)].push('top'); }
+    if (top && !writtenLineOf(top.board, written)) { slots[firstStoryPosition(keys)].push('top'); }
     return slots;
 }
 
@@ -166,6 +183,7 @@ export interface BuildLineGap {
  * - item_count: how many items the list holds, so its last gap has the slot `item_count`
  * - line_after: how many stories of the board sit above the written line, 0 for the top line
  * - line_slot: the slot of the list the line is drawn in, which is where the drag is mounted
+ * - line_offset: where the written line begins in its file, undefined when the file shows no line, which is how a move is seen to have landed whichever group draws it
  * - insert: whether the line is the top line of a board that has none written, so a move writes it into the file
  */
 export interface BuildLineDrag {
@@ -175,6 +193,7 @@ export interface BuildLineDrag {
     current: BuildLineGap | undefined;
     line_after: number;
     line_slot: number;
+    line_offset: number | undefined;
     insert: boolean;
     post_message: ((message: Record<string, unknown>) => void) | undefined;
 }
@@ -186,35 +205,50 @@ export interface BuildLineDrag {
  * card), so a drop in a group that shows only some of a board's stories counts the stories it can see. Gaps
  * that would put the line above the board's floor are left out, and two gaps with one count keep the first.
  */
-export function buildLineDragFor(keys: ReadonlyArray<ActivityStoryKey | undefined>, boards: ReadonlyArray<ActivityBoardLines>, post_message?: (message: Record<string, unknown>) => void): BuildLineDrag | undefined {
-    const written = boardOfCards(keys, boards);
-    const top = boardWithoutLine(keys, boards);
-    const found = top ?? written;
-    if (!found || (top && !top.ordered)) { return undefined; }
+export function buildLineDragFor(keys: ReadonlyArray<ActivityStoryKey | undefined>, boards: ReadonlyArray<ActivityBoardLines>, post_message?: (message: Record<string, unknown>) => void, written: ReadonlyArray<WrittenBuildLine> = []): BuildLineDrag | undefined {
+    const found = placeCards(keys, boards);
+    if (!found || !found.ordered) { return undefined; }
     const { board, placed } = found;
-    const insert = !!top;
-    const line_after = insert ? 0 : board.build_after;
-    if (typeof line_after !== 'number') { return undefined; }
+    const top = boardWithoutLine(keys, boards);
+    const file_line = writtenLineOf(board, written);
+    const insert = !!top && !file_line;
     const floor = typeof board.floor_after === 'number' ? board.floor_after : board.ship_after;
     const gaps: BuildLineGap[] = [];
     const afterAt = (slot: number): number => {
         const above = placed.filter(entry => entry.position < slot);
         return above.length > 0 ? above[above.length - 1].board_index + 1 : placed[0].board_index;
     };
+    // the parsed file says where the line is; the snapshot's count is the fallback until a file shows it
+    const snapshot_after = typeof board.build_after === 'number' ? board.build_after : undefined;
+    if (!insert && !file_line && snapshot_after === undefined) { return undefined; }
+    // the snapshot's count is the board's own where it agrees with the file; where it lags, the group counts what it sees
+    const line_after = insert ? 0 : file_line ? (snapshot_after !== undefined && slotAfter(placed, snapshot_after) === file_line.slot ? snapshot_after : afterAt(file_line.slot)) : snapshot_after ?? 0;
     for (let slot = 0; slot <= keys.length; slot += 1) {
         const after = afterAt(slot);
         if (after < floor || gaps.some(gap => gap.after === after)) { continue; }
         gaps.push({ slot, after });
     }
-    const line_slot = insert ? firstStoryPosition(keys) : slotAfter(placed, line_after);
+    const line_slot = insert ? firstStoryPosition(keys) : file_line ? file_line.slot : slotAfter(placed, line_after);
     // a gap beside another file's card shares its count with the gap before it, and the list keeps that one
     const line_gap = afterAt(line_slot);
-    return { board, item_count: keys.length, gaps, current: gaps.find(gap => gap.slot === line_slot) ?? gaps.find(gap => gap.after === line_gap), line_after, line_slot, insert, post_message };
+    return { board, item_count: keys.length, gaps, current: gaps.find(gap => gap.slot === line_slot) ?? gaps.find(gap => gap.after === line_gap), line_after, line_slot, line_offset: file_line?.offset, insert, post_message };
+}
+
+/** the build target lines written in the files of a list of notes, each with the slot it is drawn in and its file's path */
+export function writtenBuildLines(notes: ReadonlyArray<NoteProps | undefined>, fallback_doc_path?: string): WrittenBuildLine[] {
+    const lines: WrittenBuildLine[] = [];
+    for (const placed of placedDividers(notes)) {
+        if (!placed.divider.build_target) { continue; }
+        const owner = notes.find(note => note && note.origin?.doc_id === placed.doc_id);
+        const doc_path = storyKeyForNote(owner, fallback_doc_path)?.doc_path;
+        if (doc_path) { lines.push({ slot: placed.slot, offset: placed.divider.position.start.offset, doc_path }); }
+    }
+    return lines;
 }
 
 /** the drop gaps of a list of notes, which may be any mix of stories and other items */
 export function buildLineDragForNotes(notes: ReadonlyArray<NoteProps | undefined>, boards: ReadonlyArray<ActivityBoardLines>, fallback_doc_path?: string, post_message?: (message: Record<string, unknown>) => void): BuildLineDrag | undefined {
-    return buildLineDragFor(storyKeysForNotes(notes, fallback_doc_path), boards, post_message);
+    return buildLineDragFor(storyKeysForNotes(notes, fallback_doc_path), boards, post_message, writtenBuildLines(notes, fallback_doc_path));
 }
 
 /** the story key of each note, undefined for one that is not a story or has no document path to join on */
@@ -224,9 +258,9 @@ export function storyKeysForNotes(notes: ReadonlyArray<NoteProps | undefined>, f
 
 /** the line slots for a list of notes, which may be any mix of stories and other items, with the dividers the stories carry (the build target line among them) laid among them */
 export function boardLineSlotsForNotes(notes: ReadonlyArray<NoteProps | undefined>, boards: ReadonlyArray<ActivityBoardLines>, fallback_doc_path?: string): BoardLineSlots {
-    const slots = boardLineSlots(storyKeysForNotes(notes, fallback_doc_path), boards);
+    const slots = boardLineSlots(storyKeysForNotes(notes, fallback_doc_path), boards, writtenBuildLines(notes, fallback_doc_path));
     // an authored divider is drawn after any board line in its gap, and needs no board to be listed
-    dividersForNotes(notes).forEach((gap, index) => { slots[index].push(...gap); });
+    placedDividers(notes).forEach(placed => { slots[placed.slot].push(placed.divider); });
     return slots;
 }
 

@@ -85,6 +85,8 @@
   align-items: center;
   height: 0;
   color: var(--vscode-descriptionForeground, inherit);
+  // no line's words are ever selectable, so a press on one cannot start a text selection
+  user-select: none;
 
   // the rule is two strokes either side of the label, so the label needs no background to sit on it
   &::before,
@@ -145,20 +147,42 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   white-space: nowrap;
-  pointer-events: none;
+  user-select: none;
 }
 
+/*
+ * The movable line's grab band fills the gap between the two cards around it (20px in columns, 8px in
+ * rows, --nt-group-gap), the label included, so a press anywhere in the gap moves the line and never the
+ * card beside it. On hover, focus and drag the rule thickens to the group gap's own 8px band in the focus
+ * colour, with the label kept readable on it; nothing is taken from the cards, since the line overlays the gap.
+ */
 .draggable {
   cursor: grab;
   touch-action: none;
 
+  .dividerHit {
+    inset: calc(max(var(--nt-group-gap, 0px), 10px) / -2) 0;
+  }
+
   &[data-dragging='true'] {
     cursor: grabbing;
   }
+}
 
-  &:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder);
-    outline-offset: 2px;
+// the movable line is always highlighted, so this out-ranks the highlighted single stroke's own width
+.divider.draggable.highlight {
+  &:hover,
+  &:focus-visible,
+  &[data-dragging='true'] {
+    --nt-rule-width: 8px;
+    --nt-rule-style: solid;
+    outline: none;
+
+    .dividerLabel {
+      color: var(--vscode-button-foreground, #fff);
+      background: var(--vscode-focusBorder);
+      border-radius: 2px;
+    }
   }
 }
 
@@ -170,20 +194,6 @@
   top: -2px;
   border-top: 2px dotted var(--vscode-focusBorder);
   pointer-events: none;
-}
-
-// why a move did not go through, beside the line so it needs no room of its own
-.notice {
-  position: absolute;
-  left: 8px;
-  top: 6px;
-  z-index: 2;
-  padding: 2px 6px;
-  font-size: 0.85em;
-  color: var(--vscode-editorWarning-foreground, var(--vscode-foreground));
-  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
-  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-focusBorder));
-  border-radius: 3px;
 }
 
 // a stacked group lays its cards along a row, so a line standing between two of them is vertical
@@ -259,6 +269,10 @@
 
 :global([data-orientation='rows']) .dividerHit {
   inset: 0 -5px;
+}
+
+:global([data-orientation='rows']) .draggable .dividerHit {
+  inset: 0 calc(max(var(--nt-group-gap, 0px), 10px) / -2);
 }
 
 :global([data-orientation='rows']) .dividerLabel {

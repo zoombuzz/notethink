@@ -1,6 +1,7 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import BreadcrumbTrail from './BreadcrumbTrail';
+import { recordBoardLineFailure, resetBoardLineMoves } from '../../lib/buildlinehooks';
 import { PendingWorkProvider } from '../../hooks/PendingWorkContext';
 import type { UsePendingWorkApi } from '../../hooks/usePendingWork';
 import type { NoteProps } from '../../types/NoteProps';
@@ -825,6 +826,45 @@ describe('BreadcrumbTrail', () => {
             render(<BreadcrumbTrail {...makeNote({ seq: 0 })} has_collisions active_drawer="collisions" />);
             expect(screen.getByTestId('breadcrumb-collision-alert')).toHaveAttribute('aria-expanded', 'true');
             expect(screen.getByTestId('breadcrumb-collision-alert-chevron')).toHaveAttribute('data-direction', 'up');
+        });
+
+        describe('a failed build target line move', () => {
+            afterEach(() => { resetBoardLineMoves(); jest.useRealTimers(); });
+
+            it('shows the Warnings tab with no collision, titled for the failed move', () => {
+                render(<BreadcrumbTrail {...makeNote({ seq: 0 })} view_id="v1" />);
+                expect(screen.queryByTestId('breadcrumb-collision-alert')).not.toBeInTheDocument();
+                act(() => { recordBoardLineFailure('a/todo.md', 'above_floor'); });
+                const tab = screen.getByTestId('breadcrumb-collision-alert');
+                expect(tab).toHaveTextContent('Warnings');
+                expect(tab).toHaveAttribute('title', 'The build target line could not be moved - open the Warnings panel');
+                expect(tab).toHaveAttribute('aria-controls', 'vv1-collisions-drawer');
+            });
+
+            it('keeps the collision title while a collision stands beside the failure', () => {
+                render(<BreadcrumbTrail {...makeNote({ seq: 0 })} has_collisions />);
+                act(() => { recordBoardLineFailure('a/todo.md', 'above_floor'); });
+                expect(screen.getByTestId('breadcrumb-collision-alert')).toHaveAttribute('title', 'Duplicate note IDs detected - open the Collisions panel');
+            });
+
+            it('pulses when a failure arrives, and stops after a moment', () => {
+                jest.useFakeTimers();
+                render(<BreadcrumbTrail {...makeNote({ seq: 0 })} />);
+                act(() => { recordBoardLineFailure('a/todo.md', 'above_floor'); });
+                expect(screen.getByTestId('breadcrumb-collision-alert')).toHaveAttribute('data-flashing', 'true');
+                act(() => { jest.advanceTimersByTime(1400); });
+                expect(screen.getByTestId('breadcrumb-collision-alert')).not.toHaveAttribute('data-flashing');
+            });
+
+            it('pulses again for the next failure, and not for a collision alone', () => {
+                jest.useFakeTimers();
+                render(<BreadcrumbTrail {...makeNote({ seq: 0 })} has_collisions />);
+                expect(screen.getByTestId('breadcrumb-collision-alert')).not.toHaveAttribute('data-flashing');
+                act(() => { recordBoardLineFailure('a/todo.md', 'above_floor'); });
+                act(() => { jest.advanceTimersByTime(1400); });
+                act(() => { recordBoardLineFailure('a/todo.md', 'timeout'); });
+                expect(screen.getByTestId('breadcrumb-collision-alert')).toHaveAttribute('data-flashing', 'true');
+            });
         });
     });
 });

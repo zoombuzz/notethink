@@ -921,6 +921,22 @@ body.disableAddressBarHidingOnScroll {
   }
 }
 
+// a one-off pulse that calls the eye to a tab whose content has just changed, such as a new warning
+.toolbarTabFlash {
+  animation: ntTabFlash 0.6s ease-in-out 2;
+}
+
+@keyframes ntTabFlash {
+  0%, 100% { background: var(--vscode-editorGroupHeader-tabsBackground, transparent); }
+  50% { background: var(--vscode-editorWarning-foreground, var(--vscode-focusBorder)); color: var(--vscode-editor-background); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolbarTabFlash {
+    animation: none;
+  }
+}
+
 // the open tab takes the drawer body's own background (.drawerBody), so tab and panel read as one surface; positioning it above the row's baseline pseudo-element is what breaks the line under this tab alone
 .toolbarTabActive {
   position: relative;

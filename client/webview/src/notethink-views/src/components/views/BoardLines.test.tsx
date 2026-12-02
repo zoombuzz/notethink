@@ -4,7 +4,8 @@ import BoardLines, { BoardLineDemand, BoardLinedBodyItems, boardLineLabel, withB
 import { resetActivitySnapshot, setActivitySnapshot } from '../../lib/activityhooks';
 import type { ActivitySnapshot } from '../../lib/agentactivityops';
 import { buildLineDragFor } from '../../lib/boardlineops';
-import { resetBoardLineMoves } from '../../lib/buildlinehooks';
+import { resetBoardLineMoves, useBoardLineFailures } from '../../lib/buildlinehooks';
+import { PendingWorkProvider } from '../../hooks/PendingWorkContext';
 import type { ActivityBoardLines } from '../../types/AgentActivity';
 import type { NoteDivider, NoteProps } from '../../types/NoteProps';
 
@@ -34,6 +35,14 @@ function story(seq: number, title: string): NoteProps {
 }
 
 afterEach(() => { resetActivitySnapshot(); resetBoardLineMoves(); });
+
+// the messages Warnings holds for failed moves, read through the hook the toolbar reads them through
+function readFailures(): string[] {
+    let seen: string[] = [];
+    function Probe(): null { seen = useBoardLineFailures().map(failure => failure.message); return null; }
+    render(<Probe />);
+    return seen;
+}
 
 describe('BoardLines', () => {
     it('draws the ship line as a dashed rule with its own accessible name and tooltip, and the build target line as a solid one beside it', () => {
@@ -322,112 +331,95 @@ describe('the draggable build line', () => {
         expect(m.post).not.toHaveBeenCalled();
     });
 
-    it('shows a spinner from the confirm until the line is drawn at its new place, then says which story it now includes', () => {
+    it('draws nothing beside the line during a move: no spinner of its own and no message, before or after it is drawn', () => {
         const m = mounted(1, 0);
         confirmDown(m);
-        expect(screen.getByTestId('board-line-moving')).toBeInTheDocument();
-        expect(screen.getByRole('status', { name: 'Moving the build target line' })).toBeInTheDocument();
+        expect(screen.queryByTestId('board-line-moving')).toBeNull();
+        expect(screen.queryByTestId('board-line-notice')).toBeNull();
+        expect(screen.queryByRole('status')).toBeNull();
         reply('moved');
-        expect(screen.getByTestId('board-line-moving')).toBeInTheDocument();
         m.moveTo(2);
         expect(screen.queryByTestId('board-line-moving')).toBeNull();
-        expect(screen.getByTestId('board-line-notice')).toHaveTextContent('The build target line has been moved to include Beta in the next build.');
+        expect(screen.queryByTestId('board-line-notice')).toBeNull();
+        expect(screen.queryByRole('status')).toBeNull();
     });
 
-    it('keeps the moved message when the line that said it is redrawn at once, as the board redraws its lines after the move lands', () => {
+    it('reads the move in flight to a screen reader through the line\'s own value text, until the line is drawn', () => {
+        const m = mounted(1, 0);
+        expect(m.line()).not.toHaveAttribute('aria-valuetext');
+        confirmDown(m);
+        expect(m.line()).toHaveAttribute('aria-valuetext', 'Moving the build target line');
+        m.moveTo(2);
+        expect(m.line()).not.toHaveAttribute('aria-valuetext');
+    });
+
+    it('marks the move on the one pending-work spinner from the confirm until the line is drawn at its new place', () => {
+        const api = { pending: false, markPending: jest.fn(), clearPending: jest.fn(), clearAll: jest.fn() };
+        const post = jest.fn();
+        const drag_at = (after: number): ReturnType<typeof dragAt> => dragAt(after, 0, post);
+        const lines = (after: number): React.ReactElement => <PendingWorkProvider api={api}><BoardLines kinds={[WRITTEN]} drag={drag_at(after)} slot={drag_at(after).line_slot} /></PendingWorkProvider>;
+        const view = render(lines(1));
+        fireEvent.keyDown(screen.getByTestId('board-divider'), { key: 'ArrowDown' });
+        fireEvent.keyDown(screen.getByTestId('board-divider'), { key: 'Enter' });
+        fireEvent.click(screen.getByTestId('confirm-modal-ok'));
+        expect(api.markPending).toHaveBeenCalledWith(`boardLineMove:${BOARD_PATH}`);
+        expect(api.clearPending).not.toHaveBeenCalled();
+        view.rerender(lines(2));
+        expect(api.clearPending).toHaveBeenCalledWith(`boardLineMove:${BOARD_PATH}`);
+    });
+
+    it('reports a refused move under Warnings and nowhere beside the line', () => {
         const m = mounted(1, 0);
         confirmDown(m);
-        reply('moved');
-        m.moveTo(2);
-        expect(screen.getByTestId('board-line-notice')).toHaveTextContent('moved to include Beta');
-        // the line that told it is replaced by a new one in the next commit
-        m.moveTo(2, 'redrawn');
-        expect(screen.getByTestId('board-line-notice')).toHaveTextContent('moved to include Beta');
-        m.moveTo(2, 'redrawn again');
-        expect(screen.getAllByTestId('board-line-notice')).toHaveLength(1);
-    });
-
-    it('says the line is at the top of the board when it is dropped there', () => {
-        const m = mounted(1, 0);
-        fireEvent.keyDown(m.line(), { key: 'Home' });
-        fireEvent.keyDown(m.line(), { key: 'Enter' });
-        fireEvent.click(screen.getByTestId('confirm-modal-ok'));
-        expect(m.post).toHaveBeenCalledWith(expect.objectContaining({ type: 'boardLineMove', after: 0 }));
-        m.moveTo(0);
-        expect(screen.getByTestId('board-line-notice')).toHaveTextContent('The build target line is at the top of the board, so nothing is in the next build.');
-    });
-
-    it('drops the spinner and shows the refusal, to the line that asked, with no moved message', () => {
-        const m = mounted(1, 0);
         reply('above_floor');
         expect(screen.queryByTestId('board-line-notice')).toBeNull();
-        confirmDown(m);
-        reply('above_floor');
-        expect(screen.queryByTestId('board-line-moving')).toBeNull();
-        expect(screen.getByTestId('board-line-notice')).toHaveTextContent('cannot go above');
-        m.moveTo(2);
-        expect(screen.getByTestId('board-line-notice')).toHaveTextContent('cannot go above');
+        expect(m.line()).not.toHaveAttribute('aria-valuetext');
+        expect(readFailures()).toEqual([expect.stringContaining('cannot go above')]);
     });
 
-    it('tells a refusal beside the line that asked when another line of the same board is drawn, as a kanban board draws one per group', () => {
+    it('reports a move that is saved only in the editor, which is not saved yet, under Warnings', () => {
+        const m = mounted(1, 0);
+        confirmDown(m);
+        reply('moved_unsaved');
+        expect(readFailures()).toEqual([expect.stringContaining('not saved yet')]);
+    });
+
+    it('reports once for a kanban board that draws one line per group, whichever line asked', () => {
         const post = jest.fn();
         const drag = dragAt(1, 0, post);
-        render(<><div data-testid="first"><BoardLines kinds={[WRITTEN]} drag={drag} slot={drag.line_slot} /></div><div data-testid="second"><BoardLines kinds={[WRITTEN]} drag={drag} slot={drag.line_slot} /></div></>);
-        // the second drawn line is the one that asks, though the first listens to the host first
+        render(<><BoardLines kinds={[WRITTEN]} drag={drag} slot={drag.line_slot} /><BoardLines kinds={[WRITTEN]} drag={drag} slot={drag.line_slot} /></>);
         const asker = screen.getAllByTestId('board-divider')[1];
         fireEvent.keyDown(asker, { key: 'ArrowDown' });
         fireEvent.keyDown(asker, { key: 'Enter' });
         fireEvent.click(screen.getByTestId('confirm-modal-ok'));
         reply('above_floor');
-        expect(screen.getAllByTestId('board-line-notice')).toHaveLength(1);
-        expect(screen.getByTestId('second')).toHaveTextContent('cannot go above');
-        expect(screen.getByTestId('first')).not.toHaveTextContent('cannot go above');
+        expect(readFailures()).toHaveLength(1);
     });
 
-    it('keeps the unsaved notice for a move that is not saved yet', () => {
-        const m = mounted(1, 0);
-        confirmDown(m);
-        reply('moved_unsaved');
-        expect(screen.queryByTestId('board-line-moving')).toBeNull();
-        expect(screen.getByTestId('board-line-notice')).toHaveTextContent('not saved yet');
-    });
-
-    it('stops the spinner and says the line could not be moved when it is not drawn within a few seconds', () => {
+    it('reports a move that is not drawn within a few seconds as lost, and clears the pending mark', () => {
         jest.useFakeTimers();
         try {
             const m = mounted(1, 0);
             confirmDown(m);
             act(() => { jest.advanceTimersByTime(5000); });
-            expect(screen.getByTestId('board-line-moving')).toBeInTheDocument();
+            expect(readFailures()).toEqual([]);
             act(() => { jest.advanceTimersByTime(1500); });
-            expect(screen.queryByTestId('board-line-moving')).toBeNull();
-            expect(screen.getByTestId('board-line-notice')).toHaveTextContent('could not be moved');
+            expect(readFailures()).toEqual([expect.stringContaining('could not be moved')]);
+            expect(m.line()).not.toHaveAttribute('aria-valuetext');
         } finally {
             jest.useRealTimers();
         }
     });
 
-    it('clears the moved message after a few seconds', () => {
-        jest.useFakeTimers();
-        try {
-            const m = mounted(1, 0);
-            confirmDown(m);
-            m.moveTo(2);
-            expect(screen.getByTestId('board-line-notice')).toBeInTheDocument();
-            act(() => { jest.advanceTimersByTime(5500); });
-            expect(screen.queryByTestId('board-line-notice')).toBeNull();
-        } finally {
-            jest.useRealTimers();
-        }
-    });
-
-    it('carries the wait across a remount of the line, so the spinner and the message follow it', () => {
-        const m = mounted(1, 0, 'one');
+    it('clears the board\'s earlier failure when its next move lands', () => {
+        const m = mounted(1, 0);
         confirmDown(m);
-        m.moveTo(1, 'two');
-        expect(screen.getByTestId('board-line-moving')).toBeInTheDocument();
-        m.moveTo(2, 'three');
-        expect(screen.queryByTestId('board-line-moving')).toBeNull();
-        expect(screen.getByTestId('board-line-notice')).toHaveTextContent('include Beta');
+        reply('above_floor');
+        expect(readFailures()).toHaveLength(1);
+        fireEvent.keyDown(m.line(), { key: 'ArrowDown' });
+        fireEvent.keyDown(m.line(), { key: 'Enter' });
+        fireEvent.click(screen.getByTestId('confirm-modal-ok'));
+        m.moveTo(2);
+        expect(readFailures()).toEqual([]);
     });
 });

@@ -46,6 +46,18 @@ function board(view: string): string {
     ].join('\n');
 }
 
+const LONG_STORIES = ['Story A', 'Story B', 'Story C', 'Story D', 'Story E', 'Story F', 'Story G', 'Story H'];
+
+// a kanban board of eight stories in one column with the build target line after the first
+function longBoard(): string {
+    const parts = ['# Todo [](?nt_view=kanban)', '', ''];
+    LONG_STORIES.forEach((name, index) => {
+        parts.push(`### ${name} [](?id=${name.toLowerCase().replace(' ', '-')})`, '', '+ [ ] a task', '', '');
+        if (index === 0) { parts.push(BUILD_TARGET_LINE, '', ''); }
+    });
+    return parts.join('\n');
+}
+
 // the frame's lines and stories in document order: `lines:<kinds>` (ship, build, divider) and each story's name
 async function sequenceIn(frame: Frame): Promise<string[]> {
     return frame.evaluate(names => {
@@ -73,6 +85,9 @@ test.describe('Build and ship lines on a real extension host with a board on dis
             mkdirSync(dir, { recursive: true });
             writeFileSync(join(dir, 'todo.md'), board(view));
         }
+        const long_dir = join(workspace, 'docstech', 'users', 'longuser');
+        mkdirSync(long_dir, { recursive: true });
+        writeFileSync(join(long_dir, 'todo.md'), longBoard());
         port = await freePort();
         server = await startWebHost(port, workspace);
     });
@@ -135,7 +150,7 @@ test.describe('Build and ship lines on a real extension host with a board on dis
         // the board holds no sent tag, and exactly one build target line
         expect((await editorLines()).some(line => line.includes('sent='))).toBe(false);
         frame = await viewerFrame();
-        // the moved line draws first as an unmovable rule, then remounts as the movable one, so wait for its tabindex
+        // a ready-state wait: the line is focusable once it is drawn, which is as soon as it is drawn in its new place
         await expect(frame.locator(BUILD_TARGET)).toHaveAttribute('tabindex', '0');
         await frame.locator(BUILD_TARGET).focus();
         await expect(frame.locator(BUILD_TARGET)).toBeFocused();
@@ -179,5 +194,64 @@ test.describe('Build and ship lines on a real extension host with a board on dis
         const lines = (await page.locator('.monaco-editor .view-lines').first().innerText()).replace(/\u00a0/g, ' ').split('\n').map(line => line.trimEnd()).filter(line => line.length > 0);
         const expected = board('kanban').replace(`${BUILD_TARGET_LINE}\n\n\n### Second story [](?id=second-story)\n\n+ [ ] a task\n`, `### Second story [](?id=second-story)\n\n+ [ ] a task\n\n\n${BUILD_TARGET_LINE}\n`);
         expect(lines).toEqual(expected.split('\n').filter(line => line.length > 0));
+    });
+
+    test('a press on the build target line\'s label drags the line, selecting no text and moving no card', async ({ page }) => {
+        test.setTimeout(300_000);
+        await openBoardInViewer(page, port, 'longuser');
+        await expect.poll(() => webviewFrame(page, 'board-divider'), { timeout: 90_000 }).toBeDefined();
+        const frame = (await webviewFrame(page, 'board-divider')) as Frame;
+        const line = frame.locator(BUILD_TARGET);
+        await expect(line).toHaveAttribute('tabindex', '0');
+        const before = await frame.locator('[data-column-card-id]').allTextContents();
+        const label = (await line.locator('span').first().boundingBox())!;
+        const second = (await frame.locator('[data-column-card-id]').nth(1).boundingBox())!;
+        await page.mouse.move(label.x + label.width / 2, label.y + label.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(label.x + label.width / 2, second.y + second.height + 8, { steps: 8 });
+        await page.mouse.up();
+        await expect(frame.getByTestId('confirm-modal')).toContainText('Move the build target line to include Story B in the next build?');
+        expect(await frame.evaluate(() => String(window.getSelection()))).toBe('');
+        await frame.getByTestId('confirm-modal-cancel').click();
+        expect(await frame.locator('[data-column-card-id]').allTextContents()).toEqual(before);
+    });
+
+    test('six pointer drags in a row take the build target line six stories down, each started as soon as the line is drawn in its new place', async ({ page }) => {
+        test.setTimeout(420_000);
+        await openBoardInViewer(page, port, 'longuser');
+        await expect.poll(() => webviewFrame(page, 'board-divider'), { timeout: 90_000 }).toBeDefined();
+        const frame = (await webviewFrame(page, 'board-divider')) as Frame;
+        // the first drag waits for the board's lines to arrive; every later one starts the moment the line is drawn
+        await expect(frame.locator(BUILD_TARGET)).toHaveAttribute('tabindex', '0');
+        const sequenceAfter = (stories_above: number): string[] => [...LONG_STORIES.slice(0, stories_above), 'lines:build', ...LONG_STORIES.slice(stories_above)];
+        const longSequence = async (): Promise<string[]> => frame.evaluate(names => {
+            const found: string[] = [];
+            for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-board-lines], [data-column-card-id]'))) {
+                if (el.hasAttribute('data-board-lines')) { found.push('lines:build'); continue; }
+                const text = (el.textContent ?? '').trimStart();
+                const name = names.find(candidate => text.startsWith(candidate));
+                if (name) { found.push(name); }
+            }
+            return found;
+        }, LONG_STORIES);
+        await expect.poll(longSequence).toEqual(sequenceAfter(1));
+        for (let above = 1; above <= 6; above += 1) {
+            const line_box = (await frame.locator(BUILD_TARGET).boundingBox())!;
+            const card_box = (await frame.locator('[data-column-card-id]').nth(above).boundingBox())!;
+            await page.mouse.move(line_box.x + line_box.width / 2, line_box.y + Math.max(line_box.height / 2, 1));
+            await page.mouse.down();
+            await page.mouse.move(line_box.x + line_box.width / 2, card_box.y + card_box.height + 8, { steps: 8 });
+            await page.mouse.up();
+            await expect(frame.getByTestId('confirm-modal')).toContainText(`Move the build target line to include ${LONG_STORIES[above]} in the next build?`);
+            await frame.getByTestId('confirm-modal-ok').click();
+            await expect.poll(longSequence).toEqual(sequenceAfter(above + 1));
+            await expect(frame.getByTestId('board-line-moving')).toHaveCount(0);
+            await expect(frame.getByTestId('board-line-notice')).toHaveCount(0);
+        }
+        // the board the viewer redraws from is the saved file, which the host wrote six times and left saved
+        const text_tab = page.getByRole('tab', { name: 'todo.md' });
+        await text_tab.click();
+        await expect(page.locator('.monaco-editor .view-lines').first()).toBeVisible({ timeout: 30_000 });
+        expect(await text_tab.evaluate(el => el.className.includes('dirty'))).toBe(false);
     });
 });

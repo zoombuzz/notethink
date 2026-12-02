@@ -1,6 +1,7 @@
 import React from 'react';
-import { render, screen, within, fireEvent } from '@testing-library/react';
+import { act, render, screen, within, fireEvent } from '@testing-library/react';
 import CollisionsDrawer from './CollisionsDrawer';
+import { recordBoardLineFailure, resetBoardLineMoves } from '../../../lib/buildlinehooks';
 import type { StableIdCollision } from '../../../lib/noteops';
 import type { NoteProps } from '../../../types/NoteProps';
 
@@ -136,5 +137,32 @@ describe('CollisionsDrawer', () => {
         fireEvent.click(headlines[1]);
         expect(onRevealNote).toHaveBeenCalledTimes(1);
         expect(onRevealNote).toHaveBeenCalledWith(note_b);
+    });
+});
+
+describe('failed build target line moves in the Warnings drawer', () => {
+    afterEach(() => { resetBoardLineMoves(); });
+
+    it('lists each failed move with its board file, above the collisions', () => {
+        const collisions: StableIdCollision[] = [{ slug: 'dup', notes: [{ seq: 1, headline_raw: 'One' }, { seq: 2, headline_raw: 'Two' }] as unknown as NoteProps[] }];
+        render(<CollisionsDrawer collisions={collisions} />);
+        expect(screen.queryByTestId('failed-moves-drawer-list')).toBeNull();
+        act(() => { recordBoardLineFailure('a/todo.md', 'above_floor'); });
+        act(() => { recordBoardLineFailure('b/todo.md', 'unknown_board'); });
+        const items = screen.getAllByTestId('failed-moves-drawer-item');
+        expect(items).toHaveLength(2);
+        expect(items[0]).toHaveTextContent('a/todo.md');
+        expect(items[0]).toHaveTextContent('cannot go above');
+        expect(items[1]).toHaveTextContent('b/todo.md');
+        const list = screen.getByTestId('failed-moves-drawer-list');
+        expect(list.compareDocumentPosition(screen.getByTestId('collisions-drawer-list')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('shows no empty collisions row beside a failed move when nothing collides', () => {
+        render(<CollisionsDrawer collisions={[]} />);
+        expect(screen.getByTestId('collisions-drawer-empty')).toBeInTheDocument();
+        act(() => { recordBoardLineFailure('a/todo.md', 'above_floor'); });
+        expect(screen.queryByTestId('collisions-drawer-empty')).toBeNull();
+        expect(screen.getByTestId('failed-moves-drawer-item')).toBeInTheDocument();
     });
 });

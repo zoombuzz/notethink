@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { KeyboardEvent, PointerEvent, RefObject } from "react";
-import { boardLineFailureMessage, buildConfirmMessage, buildMovedMessage, gapCentres, nearestGap, stepGap, storyAboveDrop, type AxisSpan } from "./boardlinedragops";
+import { usePendingWorkContext } from "../hooks/PendingWorkContext";
+import { boardLineFailureMessage, buildConfirmMessage, buildMovingLabel, gapCentres, nearestGap, stepGap, storyAboveDrop, type AxisSpan } from "./boardlinedragops";
 import type { BuildLineDrag, BuildLineGap } from "./boardlineops";
 
 /**
@@ -17,63 +18,99 @@ export const BOARD_LINE_RESULT_MESSAGE_TYPE = 'boardLineResult';
 // the board whose line should take focus when it is next drawn, since a confirmed move redraws the line in its new gap
 let refocus_doc_path: string | undefined;
 
-// how long a confirmed move may take to be drawn before it is reported as not moved, and how long the message stays
+// how long a confirmed move may take to be drawn before it is reported as not moved
 const MOVE_ARRIVAL_TIMEOUT_MS = 6000;
-const MOVED_NOTICE_MS = 5000;
 
 /**
  * A confirmed move that is not yet drawn, by board path. The line remounts in another slot (or from the top line to a
  * written one) when it moves, so the wait lives here beside refocus_doc_path rather than in the component.
  * - after: the number of stories the line will sit below once drawn
- * - moved_message: what to say once it is drawn there
- * - started: when the move was confirmed, in epoch milliseconds
+ * - from_offset: where the written line began in its file when the move was confirmed, undefined for a line not yet written
+ * - release: ends the move's mark on the pending-work spinner
+ * - timer: reports the move as lost when it is not drawn in time
  */
 interface MoveInFlight {
     after: number;
-    moved_message: string;
-    started: number;
+    from_offset: number | undefined;
+    release: () => void;
+    timer: ReturnType<typeof setTimeout>;
 }
 const moves_in_flight = new Map<string, MoveInFlight>();
 // the lines drawn for a board (a kanban board draws one per column), told when its wait starts or ends
 const flight_listeners = new Set<() => void>();
-// the line that confirmed each board's move in flight, so a refusal is told beside it and not beside another column's line
-const move_initiators = new Map<string, object>();
 
 /**
- * What a board's last move said, by board path, held here and not in the line that settled it: the board
- * redraws its lines when the moved line is drawn, so the line that told it may be gone a moment later.
- * - text: the message
- * - owner: the line drawing it, or undefined once that line has gone, when the next line to draw takes it over
+ * A move the host refused, or that was never drawn, shown under Warnings. One per board file, replaced by the
+ * board's next failure and cleared when the board's next move lands.
+ * - id: rises with every failure, so a view can tell a new one from one it already showed
+ * - doc_path: the board file the move was for, which a folder board holds several of
  */
-interface BoardLineNotice {
-    text: string;
-    owner: object | undefined;
+export interface BoardLineFailure {
+    id: number;
+    doc_path: string;
+    message: string;
 }
-const board_notices = new Map<string, BoardLineNotice>();
-const notice_timers = new Map<string, ReturnType<typeof setTimeout>>();
+let failure_seq = 0;
+let failures: ReadonlyArray<BoardLineFailure> = [];
+const failure_listeners = new Set<() => void>();
 
-// says or clears a board's notice for `hold_ms` (until cleared when none is given), beside the line `owner`
-function setBoardNotice(doc_path: string, text: string | undefined, owner: object | undefined, hold_ms?: number): void {
-    clearTimeout(notice_timers.get(doc_path));
-    notice_timers.delete(doc_path);
-    if (text === undefined) { board_notices.delete(doc_path); } else { board_notices.set(doc_path, { text, owner }); }
-    if (text !== undefined && hold_ms !== undefined) { notice_timers.set(doc_path, setTimeout(() => { setBoardNotice(doc_path, undefined, undefined); }, hold_ms)); }
+function setFailures(next: ReadonlyArray<BoardLineFailure>): void {
+    failures = next;
+    failure_listeners.forEach(listener => { listener(); });
+}
+
+function subscribeFailures(listener: () => void): () => void {
+    failure_listeners.add(listener);
+    return () => { failure_listeners.delete(listener); };
+}
+
+/** the failed moves of the boards a view shows, in the order they failed, read by the toolbar's Warnings tab and its drawer */
+export function useBoardLineFailures(): ReadonlyArray<BoardLineFailure> {
+    return useSyncExternalStore(subscribeFailures, () => failures);
+}
+
+// ends a board's wait and redraws every line of that board
+function endFlight(doc_path: string): MoveInFlight | undefined {
+    const flight = moves_in_flight.get(doc_path);
+    if (!flight) { return undefined; }
+    clearTimeout(flight.timer);
+    moves_in_flight.delete(doc_path);
+    flight.release();
+    flight_listeners.forEach(listener => { listener(); });
+    return flight;
+}
+
+/** reports a board's failed move under Warnings, replacing that board's earlier failure; `code` is the host's reason, or `timeout` for a move never drawn */
+export function recordBoardLineFailure(doc_path: string, code: string): void {
+    failure_seq += 1;
+    setFailures([...failures.filter(failure => failure.doc_path !== doc_path), { id: failure_seq, doc_path, message: boardLineFailureMessage(code) }]);
+}
+
+// settles a board's move: a failure code reports it under Warnings, none clears the board's earlier failure
+function settleMove(doc_path: string, failure_code?: string): void {
+    if (!endFlight(doc_path)) { return; }
+    if (failure_code !== undefined) {
+        recordBoardLineFailure(doc_path, failure_code);
+        return;
+    }
+    const others = failures.filter(failure => failure.doc_path !== doc_path);
+    if (others.length !== failures.length) { setFailures(others); }
+}
+
+// starts a board's wait for its confirmed move to be drawn, ending any wait it had
+function startFlight(doc_path: string, after: number, from_offset: number | undefined, release: () => void): void {
+    endFlight(doc_path);
+    const timer = setTimeout(() => { settleMove(doc_path, 'timeout'); }, MOVE_ARRIVAL_TIMEOUT_MS);
+    moves_in_flight.set(doc_path, { after, from_offset, release, timer });
     flight_listeners.forEach(listener => { listener(); });
 }
 
-/** forgets every board's wait and notice, which live beyond any one line, so a test starts from a board nobody has moved */
+/** forgets every board's wait and failure, which live beyond any one line, so a test starts from a board nobody has moved */
 export function resetBoardLineMoves(): void {
+    moves_in_flight.forEach(flight => { clearTimeout(flight.timer); });
     moves_in_flight.clear();
-    move_initiators.clear();
-    board_notices.clear();
-    notice_timers.forEach(timer => { clearTimeout(timer); });
-    notice_timers.clear();
-}
-
-// starts or ends a board's wait and redraws every line of that board
-function setMoveInFlight(doc_path: string, flight: MoveInFlight | undefined): void {
-    if (flight) { moves_in_flight.set(doc_path, flight); } else { moves_in_flight.delete(doc_path); move_initiators.delete(doc_path); }
-    flight_listeners.forEach(listener => { listener(); });
+    failure_seq = 0;
+    setFailures([]);
 }
 
 export interface BuildLineControls {
@@ -82,7 +119,6 @@ export interface BuildLineControls {
     pending_text: string | undefined;
     dragging: boolean;
     confirm: { gap: BuildLineGap; message: string } | undefined;
-    notice: string | undefined;
     moving: boolean;
     handlers: {
         onPointerDown: (event: PointerEvent<HTMLDivElement>) => void;
@@ -93,6 +129,16 @@ export interface BuildLineControls {
     };
     confirmMove: () => void;
     cancelMove: () => void;
+}
+
+/*
+ * Whether the line is drawn where a move in flight sent it. A line written in the file has moved once its text
+ * begins somewhere else, which every group of a folder board sees alike; a line known only from the host's
+ * snapshot has moved once the snapshot counts the confirmed gap.
+ */
+function lineArrived(drag: BuildLineDrag, flight: MoveInFlight): boolean {
+    if (drag.insert) { return false; }
+    return drag.line_offset !== undefined ? drag.line_offset !== flight.from_offset : drag.line_after === flight.after;
 }
 
 // the items of the line's group that are on the page, by their index in the group's list
@@ -143,35 +189,18 @@ export function useBuildLineControls(drag: BuildLineDrag): BuildLineControls {
     const [dragging, setDragging] = useState(false);
     const [ghost, setGhost] = useState<{ offset: number; horizontal: boolean } | undefined>(undefined);
     const [confirm_gap, setConfirmGap] = useState<BuildLineGap | undefined>(undefined);
-    // bumped whenever the move in flight changes, so the line draws or drops its spinner
+    // bumped whenever the move in flight changes, so the line reads its wait afresh
     const [, setFlightTick] = useState(0);
-    const self_ref = useRef<object>({});
+    const { markPending, clearPending } = usePendingWorkContext();
     const doc_path = drag.board.doc_path;
     const in_flight = moves_in_flight.get(doc_path);
-    const told_notice = board_notices.get(doc_path);
-    const settle = useCallback((text: string | undefined, hold_ms?: number): void => {
-        setMoveInFlight(doc_path, undefined);
-        setBoardNotice(doc_path, text, self_ref.current, hold_ms);
-    }, [doc_path]);
     useEffect(() => {
         const listener = (): void => { setFlightTick(tick => tick + 1); };
         flight_listeners.add(listener);
         // a line mounted in the same commit that ends the wait missed the notification, so it reads the wait afresh
         listener();
-        const self = self_ref.current;
-        return () => {
-            flight_listeners.delete(listener);
-            // a line that unmounts hands the telling to whichever line is drawn next
-            if (move_initiators.get(doc_path) === self) { move_initiators.delete(doc_path); }
-            const told = board_notices.get(doc_path);
-            if (told?.owner === self) { board_notices.set(doc_path, { ...told, owner: undefined }); flight_listeners.forEach(listener => { listener(); }); }
-        };
+        return () => { flight_listeners.delete(listener); };
     }, [doc_path]);
-    // a notice whose line has gone is taken over by the first line drawn after it
-    useEffect(() => {
-        const told = board_notices.get(doc_path);
-        if (told && told.owner === undefined) { board_notices.set(doc_path, { ...told, owner: self_ref.current }); flight_listeners.forEach(listener => { listener(); }); }
-    });
     const horizontal = (): boolean => !!line_ref.current?.closest('[data-orientation="rows"]');
     useLayoutEffect(() => {
         if (refocus_doc_path === doc_path) {
@@ -183,26 +212,16 @@ export function useBuildLineControls(drag: BuildLineDrag): BuildLineControls {
         const listener = (event: MessageEvent): void => {
             const data = event.data as Record<string, unknown> | null;
             if (!data || data.type !== BOARD_LINE_RESULT_MESSAGE_TYPE || data.doc_path !== doc_path || !moves_in_flight.has(doc_path)) { return; }
-            const initiator = move_initiators.get(doc_path);
-            if (initiator && initiator !== self_ref.current) { return; }
-            // a saved move waits for the line to be drawn; anything else is told now
-            if (data.code !== 'moved') { settle(boardLineFailureMessage(String(data.code))); }
+            // a saved move waits for the line to be drawn; anything else is reported now
+            if (data.code !== 'moved') { settleMove(doc_path, String(data.code)); }
         };
         window.addEventListener('message', listener);
         return () => window.removeEventListener('message', listener);
-    }, [doc_path, settle]);
+    }, [doc_path]);
     useEffect(() => {
         const flight = moves_in_flight.get(doc_path);
-        if (flight && !drag.insert && drag.line_after === flight.after) { settle(flight.moved_message, MOVED_NOTICE_MS); }
-    }, [doc_path, drag.insert, drag.line_after, settle]);
-    useEffect(() => {
-        const flight = moves_in_flight.get(doc_path);
-        if (!flight) { return undefined; }
-        const timer = setTimeout(() => {
-            if (moves_in_flight.get(doc_path) === flight) { settle(boardLineFailureMessage('timeout')); }
-        }, Math.max(0, flight.started + MOVE_ARRIVAL_TIMEOUT_MS - Date.now()));
-        return () => { clearTimeout(timer); };
-    }, [doc_path, in_flight, settle]);
+        if (flight && lineArrived(drag, flight)) { settleMove(doc_path); }
+    }, [drag, in_flight, doc_path]);
     const choose = useCallback((gap: BuildLineGap | undefined): void => {
         setPending(gap);
         const line = line_ref.current;
@@ -221,9 +240,10 @@ export function useBuildLineControls(drag: BuildLineDrag): BuildLineControls {
     }, [clear, drag]);
     function handlePointerDown(event: PointerEvent<HTMLDivElement>): void {
         if (event.button !== 0) { return; }
+        // a press on the line is a drag of the line, never a text selection or a card drag
+        event.preventDefault();
         event.currentTarget.setPointerCapture?.(event.pointerId);
         setDragging(true);
-        setBoardNotice(doc_path, undefined, undefined);
         // a line not yet in the file has no gap of its own to confirm, so a press that goes nowhere asks nothing
         setPending(drag.insert ? undefined : drag.current);
     }
@@ -253,7 +273,6 @@ export function useBuildLineControls(drag: BuildLineDrag): BuildLineControls {
         const step = stepFor(event.key, horizontal());
         if (!step) { return; }
         event.preventDefault();
-        setBoardNotice(doc_path, undefined, undefined);
         const next = stepGap(drag.gaps, (pending ?? drag.current)?.after ?? drag.line_after, step);
         // a key past the first or last gap leaves the line where it is
         if (next) { choose(next); }
@@ -261,21 +280,19 @@ export function useBuildLineControls(drag: BuildLineDrag): BuildLineControls {
     const confirmMove = useCallback((): void => {
         if (!confirm_gap) { return; }
         refocus_doc_path = doc_path;
-        move_initiators.set(doc_path, self_ref.current);
-        const title = storyAboveDrop(drag.board, confirm_gap.after);
-        setMoveInFlight(doc_path, { after: confirm_gap.after, moved_message: buildMovedMessage(title), started: Date.now() });
-        setBoardNotice(doc_path, undefined, undefined);
+        const key = `boardLineMove:${doc_path}`;
+        markPending(key);
+        startFlight(doc_path, confirm_gap.after, drag.line_offset, () => { clearPending(key); });
         drag.post_message?.({ type: BOARD_LINE_MESSAGE_MOVE, doc_path, after: confirm_gap.after, after_id: confirm_gap.after === 0 ? '' : drag.board.story_ids[confirm_gap.after - 1], ...(drag.insert ? { insert: true } : {}) });
         setConfirmGap(undefined);
-    }, [confirm_gap, doc_path, drag]);
+    }, [confirm_gap, doc_path, drag, markPending, clearPending]);
     const cancelMove = useCallback((): void => { setConfirmGap(undefined); }, []);
     return {
         line_ref,
         ghost: pending && (drag.insert || pending.after !== drag.line_after) ? ghost : undefined,
-        pending_text: pending && (drag.insert || pending.after !== drag.line_after) ? pendingText(drag, pending) : undefined,
+        pending_text: pending && (drag.insert || pending.after !== drag.line_after) ? pendingText(drag, pending) : in_flight ? buildMovingLabel() : undefined,
         dragging,
         confirm: confirm_gap ? { gap: confirm_gap, message: buildConfirmMessage(storyAboveDrop(drag.board, confirm_gap.after)) } : undefined,
-        notice: told_notice?.owner === self_ref.current ? told_notice.text : undefined,
         moving: in_flight !== undefined,
         handlers: { onPointerDown: handlePointerDown, onPointerMove: handlePointerMove, onPointerUp: handlePointerUp, onPointerCancel: clear, onKeyDown: handleKeyDown },
         confirmMove,

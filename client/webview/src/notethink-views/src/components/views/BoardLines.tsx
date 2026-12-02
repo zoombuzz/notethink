@@ -5,11 +5,10 @@ import { useAgentActivityDemand } from "../../lib/activityhooks";
 import { useBoardLineSlots, useBuildLineDrag } from "../../lib/boardlinehooks";
 import { hasBoardStories } from "../../lib/boardlineops";
 import type { BoardLineMark, BoardLineSlots, BuildLineDrag } from "../../lib/boardlineops";
-import { buildConfirmTitle, buildMovingLabel } from "../../lib/boardlinedragops";
+import { buildConfirmTitle } from "../../lib/boardlinedragops";
 import { useBuildLineControls } from "../../lib/buildlinehooks";
 import { BUILD_TARGET_LABEL } from "../../lib/dividerops";
 import ConfirmModal from "../ConfirmModal";
-import Spinner from "../Spinner";
 import { isChildNote, renderBodyItems } from "../../lib/renderops";
 import type { DividerStyle, NoteDivider, NoteProps } from "../../types/NoteProps";
 import line_styles from "./BoardLines.module.scss";
@@ -132,8 +131,8 @@ function BuildTargetLine(props: { kind: BoardLineMark; joined: boolean }): React
  * The build target line the user can move: the written divider, or the top line of a board that has none,
  * as a focusable separator that a drag or the arrow keys take to another gap. The move shows as a ghost
  * line in the gap it would take, and a confirmation names the story the line will include in the next
- * build before anything is written. A spinner shows until the line is drawn in its new place (see
- * useBuildLineControls). `joined` is set where the ready to push line shares the gap: the one line says
+ * build before anything is written. The move shows on the view's one pending-work spinner until the line is
+ * drawn in its new place, and a refused or lost move is reported under Warnings (see useBuildLineControls). `joined` is set where the ready to push line shares the gap: the one line says
  * both, and a move takes the build target alone.
  */
 function DraggableBuildTargetLine(props: { kind: BoardLineMark; drag: BuildLineDrag; joined: boolean }): ReactElement {
@@ -167,8 +166,6 @@ function DraggableBuildTargetLine(props: { kind: BoardLineMark; drag: BuildLineD
                                   ...controls.handlers,
                               },
                           }} />
-            {controls.moving && <div className={line_styles.notice} data-testid="board-line-moving"><Spinner ariaLabel={buildMovingLabel()} /></div>}
-            {controls.notice && <div className={line_styles.notice} role="status" data-testid="board-line-notice">{controls.notice}</div>}
             {controls.confirm && (
                 <ConfirmModal
                     opened

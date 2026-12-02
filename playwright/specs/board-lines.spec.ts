@@ -531,6 +531,12 @@ test.describe('The top build target line of a board whose file has none', () => 
  */
 test.describe('Moving the written build target line', () => {
 
+    // the pointer over a line's label; the grab band lies over the label, so the pointer is placed by coordinates
+    async function hoverLabel(page: Page, line: Locator): Promise<void> {
+        const box = (await line.locator('span').first().boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    }
+
     async function moves(page: Page): Promise<Array<Record<string, unknown>>> {
         return (await getCapturedMessages(page)).filter(message => message.type === 'boardLineMove');
     }
@@ -639,7 +645,7 @@ test.describe('Moving the written build target line', () => {
         expect((await moves(page))[0]).not.toHaveProperty('insert');
     });
 
-    test('the move shows a spinner until the line is drawn in its new place, then says where it went', async ({ page }) => {
+    test('the move shows on the one spinner at the top until the line is drawn in its new place, and draws nothing beside the line or after it', async ({ page }) => {
         const { doing } = await openKanban(page);
         await postSnapshot(page, [boardRow(IDS, 1, 0)]);
         const line = doing.locator(TARGET);
@@ -647,13 +653,33 @@ test.describe('Moving the written build target line', () => {
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
         await page.getByTestId('confirm-modal-ok').click();
-        await expect(page.getByTestId('board-line-moving').first()).toBeVisible();
+        // the only spinner is the one in the breadcrumb, and the line itself says only that it is moving
+        await expect(line).toHaveAttribute('aria-valuetext', 'Moving the build target line');
+        await expect(page.getByTestId('pending-work-spinner')).toHaveCount(1);
+        await expect(page.getByTestId('board-line-moving')).toHaveCount(0);
         await expect(page.getByTestId('board-line-notice')).toHaveCount(0);
         // the host writes the line after Beta and the board's next snapshot reports it
         await injectDocsFromFixture(page, 'board-lines-written-mid.md', `${WORKSPACE_ROOT}/${DEMO_TODO}`, { workspace_root: WORKSPACE_ROOT, relative_path: DEMO_TODO });
-        await postSnapshot(page, [boardRow(IDS, 2, 0)]);
-        await expect(page.getByTestId('board-line-moving')).toHaveCount(0);
-        await expect(page.getByTestId('board-line-notice').first()).toHaveText('The build target line has been moved to include Beta in the next build.');
+        await expect(line).not.toHaveAttribute('aria-valuetext');
+        await expect(page.getByTestId('pending-work-spinner')).toHaveCount(0);
+        await expect(page.getByTestId('board-line-notice')).toHaveCount(0);
+        await expect(page.getByRole('status').filter({ hasText: 'moved' })).toHaveCount(0);
+    });
+
+    test('the line can be dragged again the moment it is drawn in its new place, before the host\'s next snapshot', async ({ page }) => {
+        const { doing } = await openKanban(page);
+        await postSnapshot(page, [boardRow(IDS, 1, 0)]);
+        await expect(doing.locator(TARGET)).toHaveAttribute('tabindex', '0');
+        await doing.locator(TARGET).focus();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await page.getByTestId('confirm-modal-ok').click();
+        // the file shows the line after Beta; the snapshot still says after Alpha
+        await injectDocsFromFixture(page, 'board-lines-written-mid.md', `${WORKSPACE_ROOT}/${DEMO_TODO}`, { workspace_root: WORKSPACE_ROOT, relative_path: DEMO_TODO });
+        const moved = doing.locator(TARGET);
+        await expect(moved).toHaveAttribute('tabindex', '0');
+        await expect(moved).toHaveAttribute('aria-valuenow', '2');
+        await expect(page.locator(`${TARGET}:not([tabindex])`)).toHaveCount(0);
     });
 
     test('cancelling the modal sends nothing, and a ghost line shows where the drop would go while dragging', async ({ page }) => {
@@ -739,24 +765,90 @@ test.describe('Moving the written build target line', () => {
         expect(await moves(page)).toEqual([expect.objectContaining({ after: 2 })]);
     });
 
-    test('a refused or failed move is told beside the line, and the spinner goes', async ({ page }) => {
+    test('a refused or failed move is reported under Warnings, the tab flashes, and nothing is told beside the line', async ({ page }) => {
         const { doing } = await openKanban(page);
         await postSnapshot(page, [boardRow(IDS, 1, 0)]);
         const line = doing.locator(TARGET);
         await expectDrawn(line);
+        const tab = page.getByTestId('breadcrumb-collision-alert');
+        await expect(tab).toHaveCount(0);
         const answer = async (code: string): Promise<void> => {
             await line.focus();
             await page.keyboard.press('ArrowDown');
             await page.keyboard.press('Enter');
             await page.getByTestId('confirm-modal-ok').click();
-            await expect(page.getByTestId('board-line-moving').first()).toBeVisible();
+            await expect(line).toHaveAttribute('aria-valuetext', 'Moving the build target line');
             await page.evaluate(([path, result]) => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'boardLineResult', doc_path: path, code: result, ok: false } })); }, [DEMO_TODO, code]);
-            await expect(page.getByTestId('board-line-moving')).toHaveCount(0);
+            await expect(line).not.toHaveAttribute('aria-valuetext');
+            await expect(page.getByTestId('pending-work-spinner')).toHaveCount(0);
         };
         await answer('above_floor');
-        await expect(doing.getByTestId('board-line-notice')).toContainText('cannot go above the ship line or a story in flight');
+        await expect(tab).toBeVisible();
+        await expect(tab).toHaveAttribute('data-flashing', 'true');
+        await expect(tab).not.toHaveAttribute('data-flashing', 'true', { timeout: 5000 });
+        await tab.click();
+        const failed = page.getByTestId('failed-moves-drawer-item');
+        await expect(failed).toHaveCount(1);
+        await expect(failed).toContainText(DEMO_TODO);
+        await expect(failed).toContainText('cannot go above the ship line or a story in flight');
         await answer('write_failed');
-        await expect(doing.getByTestId('board-line-notice')).toContainText('could not be moved');
-        await expect(page.getByTestId('board-line-notice')).toHaveCount(1);
+        await expect(tab).toHaveAttribute('data-flashing', 'true');
+        await expect(failed).toHaveCount(1);
+        await expect(failed).toContainText('could not be moved');
+        await expect(page.getByTestId('board-line-notice')).toHaveCount(0);
+        await expect(page.getByTestId('board-line-moving')).toHaveCount(0);
+    });
+
+    test('hovering the movable line thickens it to the group gap\'s 8px band in the focus colour, in columns and in rows, and a line that cannot move stays thin', async ({ page }) => {
+        test.setTimeout(90_000);
+        let focus = '';
+        for (const rows of [false, true]) {
+            const { doing } = await openKanban(page, rows);
+            focus = await highlightColour(page);
+            await postSnapshot(page, [boardRow(IDS, 1, 0)]);
+            const line = doing.locator(TARGET);
+            await expectDrawn(line);
+            await page.mouse.move(0, 0);
+            const thin = await stroke(line, rows);
+            expect(thin.width).toBe('2px');
+            await hoverLabel(page, line);
+            await expect.poll(async () => (await stroke(line, rows)).width).toBe('8px');
+            expect((await stroke(line, rows)).colour).toBe(focus);
+            await page.mouse.move(0, 0);
+            await expect.poll(async () => (await stroke(line, rows)).width).toBe('2px');
+        }
+        // for a board the host does not list the written line is drawn but cannot be moved, and does not thicken
+        await openKanban(page);
+        await postSnapshot(page, []);
+        const fixed = page.locator(TARGET).first();
+        await expectDrawn(fixed);
+        await expect(fixed).not.toHaveAttribute('tabindex', '0');
+        await hoverLabel(page, fixed);
+        expect((await stroke(fixed)).width).toBe('2px');
+    });
+
+    test('no board line\'s text can be selected, and a press on the label drags the line without selecting any', async ({ page }) => {
+        const { doing } = await openKanban(page);
+        await postSnapshot(page, [boardRow(IDS, 1, 1)]);
+        const lines = page.locator('[data-board-divider], [data-board-line]');
+        await expect(lines.first().locator('span').first()).toBeVisible();
+        for (let i = 0; i < await lines.count(); i += 1) {
+            expect(await lines.nth(i).evaluate(el => getComputedStyle(el).userSelect)).toBe('none');
+            expect(await lines.nth(i).locator('span').first().evaluate(el => getComputedStyle(el).userSelect)).toBe('none');
+        }
+        await postSnapshot(page, [boardRow(IDS, 1, 0)]);
+        const line = doing.locator(TARGET);
+        await expectDrawn(line);
+        await clearCapturedMessages(page);
+        const label = (await line.locator('span').first().boundingBox())!;
+        const [, beta] = await cardBoxes(doing);
+        await page.mouse.move(label.x + label.width / 2, label.y + label.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(label.x + label.width / 2, beta.y + beta.height + 12, { steps: 8 });
+        await page.mouse.up();
+        await expect(page.getByTestId('confirm-modal')).toContainText('Move the build target line to include Beta in the next build?');
+        expect(await page.evaluate(() => String(window.getSelection()))).toBe('');
+        await page.getByTestId('confirm-modal-cancel').click();
+        expect(await moves(page)).toHaveLength(0);
     });
 });

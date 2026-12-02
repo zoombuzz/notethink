@@ -377,3 +377,53 @@ describe('a written build target line with another file\'s card between its stor
         expect(drag?.line_slot).toBe(1);
     });
 });
+
+describe('a build target line just moved in its file, before the host\'s snapshot follows', () => {
+    const BOARD_FILE = 'demo/docstech/users/dev/todo.md';
+    const MOVED = ['# Todo', '', '### A', '', '### B', '', '--- build target --- [](?nt_divider=build-target)', '', '### C', ''].join('\n');
+    const NO_LINE = ['# Todo', '', '### A', '', '### B', '', '### C', ''].join('\n');
+    const shown = (text: string): NoteProps[] => storiesOf(text).map(note => ({ ...note, origin: { doc_id: 'own', doc_path: BOARD_FILE, relative_path: BOARD_FILE } }));
+    // the snapshot still says the line sits below one story
+    const stale = (notes: NoteProps[]): ActivityBoardLines => {
+        const ids = storyKeysForNotes(notes).map(key => key!.id);
+        return { doc_path: BOARD_FILE, story_ids: ids, story_titles: ids, build_after: 1, ship_after: 0, floor_after: 0 };
+    };
+
+    it('takes the drag\'s place from the written line, so the line drawn is the line that can be dragged', () => {
+        const notes = shown(MOVED);
+        const slots = boardLineSlotsForNotes(notes, [stale(notes)]);
+        const drawn_at = slots.findIndex(slot => slot.some(mark => typeof mark !== 'string'));
+        expect(drawn_at).toBe(2);
+        const drag = buildLineDragForNotes(notes, [stale(notes)]);
+        expect(drag).toMatchObject({ insert: false, line_after: 2, line_slot: drawn_at, line_offset: expect.any(Number) });
+        expect(drag?.current?.slot).toBe(drawn_at);
+    });
+
+    it('draws no top line once the file holds a line the snapshot does not yet list', () => {
+        const notes = shown(MOVED);
+        const slots = boardLineSlotsForNotes(notes, [{ ...stale(notes), build_after: undefined }]);
+        expect(slots.flat().filter(mark => mark === 'top')).toEqual([]);
+        expect(buildLineDragForNotes(notes, [{ ...stale(notes), build_after: undefined }])).toMatchObject({ insert: false, line_after: 2, line_slot: 2 });
+    });
+
+    it('still draws the top line, and inserts, for a board whose file has no line', () => {
+        const notes = shown(NO_LINE);
+        const board_without = { ...stale(notes), build_after: undefined };
+        expect(boardLineSlotsForNotes(notes, [board_without])[0]).toEqual(['top']);
+        expect(buildLineDragForNotes(notes, [board_without])).toMatchObject({ insert: true, line_after: 0, line_offset: undefined });
+    });
+
+    it('keeps the snapshot\'s count for a group whose own view of the line agrees with it, and lets a group that lags count what it sees', () => {
+        const notes = shown(MOVED);
+        const agreeing = { ...stale(notes), build_after: 2 };
+        expect(buildLineDragForNotes(notes, [agreeing])).toMatchObject({ line_after: 2, line_slot: 2 });
+        // the second group lists only the story below the line, so it counts from that story's own place
+        const below = [notes[2]];
+        expect(buildLineDragForNotes(below, [agreeing])).toMatchObject({ line_after: 2, line_slot: 0 });
+    });
+
+    it('falls back to the snapshot\'s place for a line when the file shows none', () => {
+        const notes = shown(NO_LINE);
+        expect(buildLineDragForNotes(notes, [stale(notes)])).toMatchObject({ insert: false, line_after: 1, line_slot: 1, line_offset: undefined });
+    });
+});

@@ -75,6 +75,23 @@ function sourceStartOffset(note: NoteProps): number {
  */
 export function dividersForNotes(notes: ReadonlyArray<NoteProps | undefined>): NoteDivider[][] {
     const gaps: NoteDivider[][] = Array.from({ length: notes.length + 1 }, () => []);
+    placedDividers(notes).forEach(placed => { gaps[placed.slot].push(placed.divider); });
+    return gaps;
+}
+
+/**
+ * A divider placed among a list of cards: the gap it is drawn in (see dividersForNotes) and the file it was
+ * written in, as the `doc_id` the cards of that file carry.
+ */
+export interface PlacedDivider {
+    divider: NoteDivider;
+    slot: number;
+    doc_id: string | undefined;
+}
+
+/** every divider among a list of cards with the gap it is drawn in, in file order, the one placement dividersForNotes and the build target drag share */
+export function placedDividers(notes: ReadonlyArray<NoteProps | undefined>): PlacedDivider[] {
+    const placed: PlacedDivider[] = [];
     const found = new Map<string, { divider: NoteDivider; doc_id: string | undefined }>();
     for (const note of notes) {
         for (const divider of note?.file_dividers ?? []) {
@@ -93,10 +110,10 @@ export function dividersForNotes(notes: ReadonlyArray<NoteProps | undefined>): N
         if (above.length > 0 && below.length > 0 && above[above.length - 1] > below[0]) { continue; }
         // another file's card in the way is stepped over, as the ship line steps over it
         const unoccupied = (from: number, to: number): boolean => notes.slice(from, to).every(note => !note || note.origin?.doc_id !== doc_id);
-        if (above.length > 0 && (below.length > 0 || unoccupied(above[above.length - 1] + 1, notes.length))) { gaps[above[above.length - 1] + 1].push(divider); }
-        else if (below.length > 0 && unoccupied(0, below[0])) { gaps[below[0]].push(divider); }
+        if (above.length > 0 && (below.length > 0 || unoccupied(above[above.length - 1] + 1, notes.length))) { placed.push({ divider, slot: above[above.length - 1] + 1, doc_id }); }
+        else if (below.length > 0 && unoccupied(0, below[0])) { placed.push({ divider, slot: below[0], doc_id }); }
     }
-    return gaps;
+    return placed;
 }
 
 /** whether any divider is drawn among a note's body items, which is when the body is laid out with its dividers as rules */

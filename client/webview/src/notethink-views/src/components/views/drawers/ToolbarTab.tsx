@@ -14,6 +14,7 @@ const debug = Debug("nodejs:notethink-views:ToolbarTab");
  * - ariaLabel: overrides the accessible name when the visible label alone reads as cryptic out of context
  * - dataPath: the filesystem path a breadcrumb tab stands for, kept as data-path so path queries find it
  * - hasPopup: marks the tab as opening a list of navigation targets rather than a settings panel
+ * - flashing: while true the tab pulses once to draw the eye (skipped under reduced motion); exposed as data-flashing
  */
 interface ToolbarTabProps {
     label: string;
@@ -25,6 +26,7 @@ interface ToolbarTabProps {
     ariaLabel?: string;
     dataPath?: string;
     hasPopup?: boolean;
+    flashing?: boolean;
     buttonRef?: React.RefObject<HTMLButtonElement | null>;
     onToggle: (anchor: HTMLElement) => void;
 }
@@ -45,8 +47,9 @@ function ToolbarTab(props: ToolbarTabProps): React.ReactElement {
         <button
             ref={props.buttonRef}
             type="button"
-            className={props.open ? `${styles.toolbarTab} ${styles.toolbarTabActive}` : styles.toolbarTab}
+            className={[styles.toolbarTab, props.open ? styles.toolbarTabActive : '', props.flashing ? styles.toolbarTabFlash : ''].filter(Boolean).join(' ')}
             data-testid={props.testId}
+            data-flashing={props.flashing ? 'true' : undefined}
             data-open={props.open}
             data-path={props.dataPath}
             aria-expanded={props.open}

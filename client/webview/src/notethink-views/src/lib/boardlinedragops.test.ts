@@ -1,4 +1,4 @@
-import { boardLineFailureMessage, buildConfirmMessage, buildConfirmTitle, buildMovedMessage, storyAboveDrop, gapCentres, nearestGap, stepGap, type AxisSpan } from './boardlinedragops';
+import { boardLineFailureMessage, buildConfirmMessage, buildConfirmTitle, storyAboveDrop, gapCentres, nearestGap, stepGap, type AxisSpan } from './boardlinedragops';
 
 const GAPS = [{ slot: 1, after: 1 }, { slot: 2, after: 2 }, { slot: 3, after: 3 }];
 
@@ -63,11 +63,6 @@ describe('the confirmation words', () => {
         expect(buildConfirmTitle()).toBe('Move the build target line');
         expect(buildConfirmMessage('Alpha')).toBe('Move the build target line to include Alpha in the next build?');
         expect(buildConfirmMessage(undefined)).toBe('Move the build target line to the top of the board, so that nothing is in the next build?');
-    });
-
-    it('says where the line has been drawn, naming the story as text', () => {
-        expect(buildMovedMessage('<b>Beta</b>')).toBe('The build target line has been moved to include <b>Beta</b> in the next build.');
-        expect(buildMovedMessage(undefined)).toBe('The build target line is at the top of the board, so nothing is in the next build.');
     });
 
     it('names the story directly above a drop, falling back to its id, and none at the top', () => {

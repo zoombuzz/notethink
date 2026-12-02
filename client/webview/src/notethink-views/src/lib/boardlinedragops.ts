@@ -81,19 +81,12 @@ export function buildConfirmMessage(title: string | undefined): string {
         : l10n.t('Move the build target line to include {0} in the next build?', title);
 }
 
-/** what the board says once the line is drawn in its new place */
-export function buildMovedMessage(title: string | undefined): string {
-    return title === undefined
-        ? l10n.t('The build target line is at the top of the board, so nothing is in the next build.')
-        : l10n.t('The build target line has been moved to include {0} in the next build.', title);
-}
-
-/** the label a spinner beside the line carries while a confirmed move has not yet been drawn */
+/** what the line reads out to a screen reader while a confirmed move has not yet been drawn */
 export function buildMovingLabel(): string {
     return l10n.t('Moving the build target line');
 }
 
-/** the notice for a move the host could not make */
+/** what Warnings says of a move the host could not make or that was never drawn */
 export function boardLineFailureMessage(code: string): string {
     switch (code) {
         case 'moved_unsaved': return l10n.t('Moved, but the board has other unsaved edits, so it is not saved yet.');

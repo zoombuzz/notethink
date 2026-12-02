@@ -1,47 +1,47 @@
 # Todo [](?nt_view=kanban)
 
 
-### Make the build target line easy to drag [](?tokens_estimated=8)
+### Make the build target line easy to drag [](?status=doing&tokens_estimated=8)
 
 Dragging the build target line on a board goes wrong in several ways. Its label text can be selected. A press on it sometimes starts a text selection over the cards beneath, and the drag moves that selection instead of the line. It is a thin target with no hover feedback, unlike the gap between two groups. After a drop, a second spinner appears beside the line, a moved message is squeezed in beside it, and the line cannot be dragged again for a while, so moving it five or six stories down in a run of short drags is unreliable. And once, straight after two moves in one project's board file, that project's whole group vanished from a folder board grouped by project, with no error logged. Once done, the line's text cannot be selected, a press on it always drags the line, it thickens on hover like a group gap, it can be dragged again the moment it is drawn in its new place, the only spinner is the one at the top, a failed move is reported under Warnings, and moving the line never drops a group from the board.
 
 #### Tasks
 
-+ [ ] stop every board line's label and rule being selectable as text
++ [X] stop every board line's label and rule being selectable as text
   + `.divider` in `BoardLines.module.scss` sets no `user-select`; `.dividerLabel` sets only `pointer-events: none`
   + applies to every line `LabelledRule` draws (`BoardLines.tsx:60`): written dividers, the ship line and the build target line
-+ [ ] stop a press on the line starting a text selection or a card drag
++ [X] stop a press on the line starting a text selection or a card drag
   + `handlePointerDown` in `buildlinehooks.ts:222` takes pointer capture but never calls `preventDefault()`; `GroupSeparator.tsx:74` does
   + a press anywhere in the line's grab band moves the line, never the card under it
-+ [ ] thicken the movable build target line on hover, focus and drag, matching the group gap
++ [X] thicken the movable build target line on hover, focus and drag, matching the group gap
   + the group gap is `.groupSeparator` in `ViewRenderer.module.scss:1766`: `user-select: none`, filled with `--vscode-focusBorder` on hover, focus-visible and drag
   + only the movable line (`.draggable`) thickens; a line that cannot be moved stays as it is
   + in columns and in rows orientation
-+ [ ] make the line draggable the moment it is drawn in its new place, so drag after drag works
++ [X] make the line draggable the moment it is drawn in its new place, so drag after drag works
   + cause, inferred from the code: the line is drawn from the parsed file, but its drag slot comes from the host's activity snapshot (`boardlinehooks.ts:21-25`, `snapshot?.board_lines`), so after a drop the line is drawn as the plain, unmovable rule until the next snapshot arrives
   + confirm the cause first, then make the drawn line and its drag come from the same source
-+ [ ] remove the moved message shown beside the line after a drop
++ [X] remove the moved message shown beside the line after a drop
   + `MOVED_NOTICE_MS` and the moved message in `buildlinehooks.ts:22`, `:196`, the notice in `BoardLines.tsx:171`, and its l10n strings
-+ [ ] remove the spinner beside the line, and mark the move as pending work on the one spinner at the top
++ [X] remove the spinner beside the line, and mark the move as pending work on the one spinner at the top
   + the extra spinner: `BoardLines.tsx:170` (`controls.moving`)
   + the top spinner: `BreadcrumbTrail.tsx:120`, driven by `markPending` / `clearPending` from `usePendingWorkContext`, as `useGroupBreadth.ts:21-30` uses it
   + keep the move's in-flight state for screen readers, through the line's `aria-valuetext`, with nothing drawn beside the line
-+ [ ] report a refused or lost move under Warnings, and flash the Warnings tab when one arrives
++ [X] report a refused or lost move under Warnings, and flash the Warnings tab when one arrives
   + today a refusal or a move not arriving within `MOVE_ARRIVAL_TIMEOUT_MS` is told beside the line (`buildlinehooks.ts:21`, `BoardLines.tsx:171`); nothing is drawn beside the line any more
   + the Warnings tab today shows only for collisions and opens the Collisions drawer (`BreadcrumbTrail.tsx:27-29`, `:123`)
 + [ ] find why a group vanished from the board after the line was moved, and fix it
   + reproduce on a folder board grouped by project, moving the line several times in one file while other board files change on disk
   + follow the `@hello-pangea/dnd` invariant errors in Background as a lead: a card drag starting under the line
   + if it cannot be reproduced, write down what was tried and the next measurement, and leave this task open
-+ [ ] forward uncaught webview errors and unhandled rejections to the extension log
++ [X] forward uncaught webview errors and unhandled rejections to the extension log
   + today only a React render error reaches it, posted as `renderError` from `NoteRenderer.tsx:82`, so an error thrown in a pointer handler leaves no trace
-+ [ ] cover with Jest and Playwright
++ [X] cover with Jest and Playwright
   + Jest: `BoardLines.test.tsx`, and a new `buildlinehooks.test.ts` beside the hook
   + Playwright, `board-lines-real-host.spec.ts`: press on the label and drag, the line moves, no text is selected and no card moves
   + Playwright, `board-lines-real-host.spec.ts`: six drags in a row, each confirmed straight after the line is redrawn, take the line six stories down
   + Playwright, `board-lines.spec.ts`: hover thickens the movable line in columns and rows; the only spinner during a move is the top one; a refused move flashes the Warnings tab and lists the failure
   + Playwright, `board-lines.spec.ts`: rewrite the cases that assert the spinner beside the line, the moved message and the refusal told beside the line (`:642`, `:742`)
-+ [ ] bump the patch version
++ [X] bump the patch version
 
 #### Review
 
@@ -72,6 +72,18 @@ Dragging the build target line on a board goes wrong in several ways. Its label 
 + evidence 2026-12-02: the extension's log shows both moves of the line, 14 seconds apart, each landing cleanly in the file, and no error
 + evidence 2026-12-02: the board still counted the file after its group vanished, and its story count suggests the file's stories were still merged, so the group was lost when the groups were built, not when the file was read (inferred, not reproduced)
 + evidence 2026-12-02: three `Uncaught Error: Invariant failed` render errors, the message `@hello-pangea/dnd` throws, were logged minutes later in the same window
++ cause confirmed 2026-12-02: with the drag's place taken from the host's snapshot, six pointer drags in a row on a real host failed at the second (no confirm modal, because the line was drawn as the plain rule), and passed six of six once the drag's place came from the parsed file
++ done 2026-12-02: the drag's slot, count and arrival come from the written divider in the notes (`writtenBuildLines` in `boardlineops.ts`); a move has arrived when the divider begins elsewhere in its file, which every group of a folder board sees alike, and a board with no divider in the file keeps the snapshot's count
++ proceeded on the recommendation: a failed move is listed in the existing Warnings drawer (the collisions drawer) above the collisions, one entry per board file, and the tab pulses for 1.3s without reduced motion
++ finding 2026-12-02: uncaught errors and unhandled rejections are already posted as `renderError` by the webview page's own `window.onerror` and `window.onunhandledrejection` in `notethinkEditor.ts` (the `Uncaught Error: Invariant failed` entries in the evidence came through it), so no second listener is mounted; the host log path is now covered by two tests in `notethinkEditor.test.ts`
++ not reproduced 2026-12-02 (group vanishing): on a folder board grouped by project in the test harness, six moves of the line by key with the other board file re-posted and the activity snapshot alternating after each, both groups stayed drawn and no page error was raised; the likeliest cause is a press on the label falling through to the card beneath (the label took no pointer events) and starting a card drag, which this story ends but did not prove
++ not reproduced 2026-12-02 (group vanishing, real extension host): all four groups stayed drawn every time and no page error or `Invariant failed` was raised, so the label fall-through theory is not supported either
+  + board: a folder board of four projects of eight stories each, grouped by project in the line view, the build target line in one project's file
+  + moves: six by pointer in a row, each followed by an edit saved to a different project's file in the text editor, then every group counted
+  + three ways: pressing on the line's label, pressing on the card just beneath the line, and holding a card drag while another file was edited and saved in a side editor
+  + builds: each way on this build, and the first two also on a scratch build with the label taking no pointer events, no `preventDefault()` on the press and no `user-select` (the old label behaviour)
++ next measurement for the vanished group: the report was a large board over many projects; run the same moves on a workspace of 30 or more project files with several hundred stories while the files are saved in quick succession (the host re-parses each save), and log the group keys built after each save in `mergeAggregateRoot` to catch the group disappearing at build time; a disk write outside the editor is not seen by the web test host, so only a desktop host reproduces that part
++ open question (policy): the vanished group was not reproduced in the test harness or on the real host, on the old build or this one, and the next measurement needs a large real workspace on a desktop host; keep the task open and the story at doing, add a `debug` log of the group keys built after each parse so the next real occurrence leaves evidence and move the reproduction to this story's manual check, or drop the task
 + ruled out, read from the code:
   + a delete event: the board still counted the file
   + a stuck optimistic projection: `useProjectedNotes.ts` clears it within 1.5s, and the group stayed gone

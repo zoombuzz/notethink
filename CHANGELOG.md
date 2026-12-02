@@ -4,6 +4,14 @@ All notable changes to the "notethink" extension will be documented in this file
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.4.69] - 2026-12-02
+
+### Changed
+
+- The build target line is easier to drag. No board line's text can be selected any more, and a press anywhere in the gap the line sits in, its label included, drags the line and never selects text or starts a card drag. The line thickens to the band between groups when you hover or focus it, in columns and in rows.
+- The line can be dragged again the moment it is drawn in its new place, so a long move can be made as several short drags in a row. It was unmovable until the host's next activity update arrived, because its place came from that update; it now comes from the board file.
+- A move of the build target line now shows on the one spinner at the top, and nothing is drawn beside the line: the extra spinner and the message saying where the line moved are gone. A move the host refuses, or that is never drawn, is listed under the Warnings tab, which now also shows for a failed move and flashes when one arrives (not under reduced motion).
+
 ## [0.4.68] - 2026-12-02
 
 ### Fixed

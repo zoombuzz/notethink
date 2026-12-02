@@ -1,9 +1,10 @@
 import Debug from "debug";
 import type { ReactElement } from "react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as l10n from "@vscode/l10n";
 import { breadcrumbSegmentsForView } from "../../lib/pathops";
 import { usePendingWorkContext } from "../../hooks/PendingWorkContext";
+import { useBoardLineFailures } from "../../lib/buildlinehooks";
 import type { NoteProps } from "../../types/NoteProps";
 import type { DiscoveryProgress } from "../../types/Messages";
 import type { ActiveDrawer } from "./generic/useToolbarDrawers";
@@ -15,6 +16,9 @@ import styles from "./BreadcrumbTrail.module.scss";
 
 const debug = Debug("nodejs:notethink-views:BreadcrumbTrail");
 
+// how long the Warnings tab pulses for a new failure, two pulses of the stylesheet's 0.6s
+const WARNINGS_FLASH_MS = 1300;
+
 /**
  * integration_path: when set, breadcrumb path segments reflect this folder (folder mode)
  * instead of the current file's path; clicking a segment narrows the aggregation to that subfolder.
@@ -24,7 +28,7 @@ const debug = Debug("nodejs:notethink-views:BreadcrumbTrail");
  * discovery_scanning: folder mode only, true while a discovery run is still enumerating files; the count reads as scanning only while it would otherwise still read "(0 in 0 files)" - once any note or file has streamed in, the real counts take over.
  * discovery_progress: folder mode only, the latest discoveryProgress tick for the run discovery_scanning brackets. Fills in the count ("X in Y of M files") with a live total before the aggregate payload supplies one, or - while nothing has streamed in yet - replaces "(scanning…)" with a walking-phase variant naming how many files the walk has found so far; the folders-searched count rides in the tab's tooltip instead of the label. Undefined before the first tick, so every form falls back to today's label.
  * view_id / active_drawer: the tabs in the trail need both, to name the drawer each controls (`v<view_id>-<kind>-drawer`) and to point its chevron; optional so the trail still renders standalone, outside a view.
- * has_collisions: when true, the trail ends in the Warnings tab; clicking it opens the Collisions drawer.
+ * has_collisions: when true, the trail ends in the Warnings tab; clicking it opens the Collisions drawer. The tab also shows while a build target line move has failed, and pulses when a new failure arrives.
  * onFileCountClick: clicking the count opens the Files drawer, receiving the count element so the drawer can scroll-anchor to it.
  * onCollisionsClick: clicking the Warnings tab opens the Collisions drawer, receiving the tab element so the drawer can scroll-anchor to it.
  * onLeafClick: clicking the terminal (rightmost) path segment opens the Jump drawer (sibling files / child subfolders) instead of re-narrowing the aggregation; receives the leaf path and the clicked element so the drawer can scroll-anchor to it.
@@ -46,6 +50,23 @@ export interface BreadcrumbTrailProps extends NoteProps {
     onFileCountClick?: (anchor: HTMLElement) => void;
     onCollisionsClick?: (anchor: HTMLElement) => void;
     onLeafClick?: (leaf_path: string, anchor: HTMLElement) => void;
+}
+
+/**
+ * How many build target line moves have failed, and whether the Warnings tab should pulse for one that has just
+ * arrived: it pulses for a moment each time a failure arrives that the tab has not shown.
+ */
+function useWarningsFlash(): { failure_count: number; flashing: boolean } {
+    const failures = useBoardLineFailures();
+    const latest_failure_id = failures.reduce((latest, failure) => Math.max(latest, failure.id), 0);
+    const [flashing, setFlashing] = useState(false);
+    useEffect(() => {
+        if (latest_failure_id === 0) { return undefined; }
+        setFlashing(true);
+        const timer = setTimeout(() => { setFlashing(false); }, WARNINGS_FLASH_MS);
+        return () => { clearTimeout(timer); };
+    }, [latest_failure_id]);
+    return { failure_count: failures.length, flashing };
 }
 
 /**
@@ -94,7 +115,9 @@ export default function BreadcrumbTrail(props: BreadcrumbTrailProps): ReactEleme
     const has_notes = parent_notes.length > 0;
     // the spinner lives here, beside the "(X in Y files)" count, next to what's usually slow: file discovery
     const { pending } = usePendingWorkContext();
-    debug("segments=%d notes=%d collisions=%s", path_segments.length, parent_notes.length, props.has_collisions);
+    const { failure_count, flashing } = useWarningsFlash();
+    const has_warnings = !!props.has_collisions || failure_count > 0;
+    debug("segments=%d notes=%d collisions=%s failures=%d", path_segments.length, parent_notes.length, props.has_collisions, failure_count);
     return (
         <nav className={styles.breadcrumbTrail} role="navigation" aria-label={l10n.t('Breadcrumb')}>
             <BreadcrumbPathSegments
@@ -118,14 +141,15 @@ export default function BreadcrumbTrail(props: BreadcrumbTrailProps): ReactEleme
                 />
             )}
             {pending && <Spinner positionClass="InlineLoader" ariaLabel={l10n.t('Working')} />}
-            {props.has_collisions && (
+            {has_warnings && (
                 <ToolbarTab
                     label={l10n.t('Warnings')}
                     testId="breadcrumb-collision-alert"
                     controls={`v${props.view_id ?? ''}-collisions-drawer`}
                     open={props.active_drawer === 'collisions'}
                     icon={<span className={styles.collisionAlert} aria-hidden="true">&#9888;</span>}
-                    title={l10n.t('Duplicate note IDs detected - open the Collisions panel')}
+                    flashing={flashing}
+                    title={props.has_collisions ? l10n.t('Duplicate note IDs detected - open the Collisions panel') : l10n.t('The build target line could not be moved - open the Warnings panel')}
                     onToggle={(anchor) => props.onCollisionsClick?.(anchor)}
                 />
             )}

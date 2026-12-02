@@ -1,26 +1,27 @@
 # Prod-ready Results
-# Version: 0.4.68
-# Date: 2026-12-02T17:12:00Z
-# Tree: HEAD an earlier commit plus CHANGELOG.md, package.json, playwright/specs/board-lines-real-host.spec.ts, scripts/merge-main.test.js, sh/git/merge-main.sh, the story board and the two test reports
-# Stories: make-merge-main-refuse-a-working-tree-with-uncommitted-changes doing -> code-review; make-the-build-target-line-key-move-spec-reliable doing -> code-review; make-the-coordinator-send-spec-reliable-under-load doing (held, not built)
-# Ship verdict: Ready to ship: /push-prod will move the two code-review stories to done.md; the third stays at doing, held on an open policy question
+# Version: 0.4.69
+# Date: 2026-12-02T18:55:00Z
+# Tree: HEAD release 0.4.68 plus the uncommitted 0.4.69 batch (BoardLines, buildlinehooks, boardlineops, dividerops, boardlinedragops, BreadcrumbTrail, CollisionsDrawer, ToolbarTab, SCSS modules, five l10n bundles, README.md, CHANGELOG.md, two board-lines specs, notethinkEditor.test.ts, the new buildlinehooks.test.ts), the story board and the two test reports
+# Stories: make-the-build-target-line-easy-to-drag doing -> doing (held on one open task and an open policy question); make-the-coordinator-send-spec-reliable-under-load doing -> doing (held, not built)
+# Ship verdict: Not ready to ship as done: both stories held at doing on open policy questions; the batch work itself passes every check
 # ---
 Overseer inbox | skipped | no overseer review (ABSENT) | n/a
-Story-state intake | ok | 3 at doing | fresh
-Story reconciliation | ok | all tasks ticked on the two built stories; third unbuilt by design | fresh
-Build | ok | built by the test-playwright script | reused (green at 2026-12-02T17:07:07Z)
+Story-state intake | ok | 2 at doing | fresh
+Story reconciliation | ok | one open task on the build target story held for the operator, none narrowed; the second story unbuilt by design | fresh
+Build | ok | webpack built by the test-playwright script, 6 configs compiled | fresh
 Lint | ok | 0 errors, 6 warnings | fresh
 Project guards | skipped | none for this project | n/a
-Dependency audit | skipped | no step run in this close | n/a
-CODING_STANDARDS | ok | mechanical checks and inline pass clean | fresh
-Exposure | ok | public: scan clean, reading clean | fresh
-Fleet fix check | ok | no hit | fresh
-Jest | ok | 4455/4455 passed (198 files) | fresh
-Playwright | ok | 562/562 passed | reused (green at 2026-12-02T17:07:07Z, app tree unchanged)
-Todo/Done | ok | board format 0 findings | fresh
-Story-state advance | ok | two stories doing -> code-review, move rehearsed | fresh
-Version bump | ok | 0.4.68 | n/a
+Dependency audit | skipped | not run, no change to dependencies | n/a
+CODING_STANDARDS | ok | mechanical checks and inline pass clean, no fixes needed | fresh
+Exposure | ok | public: scan clean, judgement pass clean | fresh
+Fleet fix check | ok | no hit on either check | fresh
+Jest | ok | 4478 passed, 0 failed, 199 suites | fresh
+Playwright | ok | 567 passed, 0 failed, 0 flaky, 0 skipped | fresh
+Todo/Done | ok | board-format-check 0 findings (one long bullet split during close) | fresh
+Story-state advance | skipped | both stories left at doing | n/a
+Version bump | ok | 0.4.69 | fresh
 # --- Fixed during review ---
-none
+Board: one 853-character bullet in the build target story split into a short bullet with child bullets.
 # --- Open ---
-make-the-coordinator-send-spec-reliable-under-load is held at doing with its tasks unticked and an open policy question for the coordinator's review page
+make-the-build-target-line-easy-to-drag: task "find why a group vanished from the board after the line was moved, and fix it" open, not reproduced; open policy question for the operator.
+make-the-coordinator-send-spec-reliable-under-load: all tasks open, open policy question for the operator.

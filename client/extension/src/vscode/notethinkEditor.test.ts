@@ -1972,6 +1972,19 @@ describe('NotethinkEditorProvider', () => {
 			expect(html).toContain('audio_worklet_url: "file:///mock/extension/client/webview/dist/audioWorklet.js"');
 		});
 
+		it('forwards an uncaught error and an unhandled rejection from the page to the extension as renderError', () => {
+			const html = panelHelper.panel.webview.html as string;
+			expect(html).toMatch(/window\.onerror = function[\s\S]*?postMessage\(\{ type: 'renderError', message: String\(msg\)/);
+			expect(html).toMatch(/window\.onunhandledrejection = function[\s\S]*?postMessage\(\{ type: 'renderError', message: String\(reason\)/);
+		});
+
+		it('logs a renderError message from the page, error or rejection, with its stack', async () => {
+			const errorLogSpy = jest.spyOn(require('../lib/errorops'), 'writeToErrorLog');
+			await panelHelper.simulateMessage({ type: 'renderError', message: 'Uncaught Error: Invariant failed', stack: 'Error: Invariant failed\n    at pointer handler' });
+			expect(errorLogSpy).toHaveBeenCalledWith('handleMessage', 'webview render error', expect.objectContaining({ message: 'Uncaught Error: Invariant failed', stack: expect.stringContaining('pointer handler') }));
+			errorLogSpy.mockRestore();
+		});
+
 		it('sets window.__notethinkChunkConfig so chunkLoading.ts can wire split chunks before any React.lazy import fires', () => {
 			const html = panelHelper.panel.webview.html as string;
 			expect(html).toContain('window.__notethinkChunkConfig');

@@ -45,8 +45,8 @@ function readFailures(): string[] {
 }
 
 describe('BoardLines', () => {
-    it('draws the ship line as a dashed rule with its own accessible name and tooltip, and the build target line as a solid one beside it', () => {
-        render(<BoardLines kinds={['ship', divider('ready elsewhere')]} />);
+    it('draws the ship line alone as a dashed rule with its own accessible name and tooltip', () => {
+        render(<BoardLines kinds={['ship']} />);
         const ship = screen.getByTestId('board-line-ship');
         expect(ship).toHaveAttribute('role', 'separator');
         expect(ship).toHaveAttribute('aria-label', boardLineLabel('ship'));
@@ -54,13 +54,19 @@ describe('BoardLines', () => {
         expect(ship.className).toContain('ship');
         expect(ship.className).toContain('dashed');
         expect(ship).toHaveTextContent('ready to push');
-        expect(screen.getByTestId('board-divider').className).not.toContain('ship');
     });
 
-    it('stacks both lines in one wrapper, in the order given', () => {
+    it('draws a divider and the ship line in one gap as the one rule in the divider\'s stroke, saying both', () => {
         render(<BoardLines kinds={['ship', divider('x')]} />);
         expect(screen.getByTestId('board-lines')).toHaveAttribute('data-board-lines', 'ship divider');
-        expect([...screen.getByTestId('board-lines').children].map(el => el.getAttribute('data-board-line') ?? el.getAttribute('data-board-divider'))).toEqual(['ship', 'label']);
+        expect(screen.getAllByRole('separator')).toHaveLength(1);
+        const rule = screen.getByTestId('board-divider');
+        expect(rule).toHaveAttribute('data-board-divider', 'label');
+        expect(rule).toHaveAttribute('data-board-joined', 'ship');
+        expect(rule).toHaveTextContent('x & ready to push');
+        expect(rule.className).not.toContain('ship');
+        expect(rule.className).toContain('highlight');
+        expect(screen.queryByTestId('board-line-ship')).toBeNull();
     });
 
     it('draws the top line as a build target line with its own accessible name and tooltip, marked as the top', () => {

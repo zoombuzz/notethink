@@ -1,6 +1,77 @@
 # Todo [](?nt_view=kanban)
 
 
+### Upgrade NPM packages for notethink (wave 1 minor/patch 2026-12-04) [](?status=code-review&received_from=skill:fleet-check-updates)
+
+Package(s): . (repo root package).
+
+#### Tasks
+
++ [X] run npm-check-updates (wave 1 minor/patch, --cooldown 24h, --configFilePath)
+  + took 13 minor/patch updates incl. eslint 10.16.0, pnpm 12.26.0 (12.27.0 held by the cooldown), sass ^1.108.2; no reject list, nothing reverted
++ [X] revisit prior pins (trial-unpin transient holds recorded in the last upgrade story)
+  + sass hold cleared (^1.107.1 to ^1.108.2); @types/vscode 1.146.0 taken with engines.vscode ^1.146.0 in the root and client/extension
++ [X] pnpm install, then regenerate the lockfile (double delete, non-empty diff, frozen install passes)
+  + root lockfile diff 708 insertions, 687 deletions; manifest unchanged by the regeneration; frozen install passes; packageManagerDependencies survived at 12.26.0; deprecation warnings on transitive glob@10.5.0 and @secretlint/secretlint-rule-preset-recommend@10.2.2, neither a version this wave took directly
++ [X] verify lint passes
+  + 0 errors, 6 warnings (the same six as the last close), 21 node-test checks pass
++ [X] verify jest tests pass
+  + 4483 passed, 0 failed (1458 extension, 272 webview, 2753 notethink-views); 567 Playwright cases pass on Playwright 1.65.2
++ [X] bump the patch version and draft the commit message
+  + 0.4.69 to 0.4.70
++ [X] rebuild the client dist bundles (notethink has no build:local or dev server; the standalone task is dropped)
+  + `pnpm run build` compiled both bundles on webpack 5.113.0 with no errors, so notegit can copy a current `client/extension/dist` and `client/webview/dist`
++ [X] append the pins snapshot (every pin in effect after this wave, with category, reason and clear-condition, plus anything unpinned)
+  + see the Background snapshot below
+
+#### Background
+
++ source: 20261204T163503Z-43aadc
++ Wave 1 of the 2026-12-04 dependency run: minor and patch updates only, plus toolchain alignment; majors are deferred to a later wave and are not taken here.
++ Apply with ncu `--target minor -u --cwd <path> --configFilePath <path> --cooldown 24h`, so the .ncurc.json reject list binds and nothing under 24h old is taken.
++ Align `packageManager` to pnpm@12.26.0, which ncu offers.
++ Regenerate the lockfile by deleting it and node_modules, gating on a non-empty lockfile diff and a passing `pnpm install --frozen-lockfile --ignore-scripts`.
++ Structural pins carried forward, still blocked on 2026-12-04: TypeScript 7 (@typescript-eslint/parser 8.74.0 peers typescript <6.1.0 and ts-jest 29.4.15 peers <7).
++ notethink takes each new eslint release first, as the canary, and is never pinned back: eslint 10.16.0 is taken.
++ Trial the transient sass hold from the last story (it should clear).
++ Bump @types/vscode and engines.vscode together, as every wave does.
++ Majors deferred: @stylistic/eslint-plugin 6, typescript 7.
++ notegit copies notethink's built client bundles, so leave client/extension and client/webview dist rebuilt at the end.
++ Pins in effect after this wave (snapshot)
+  + `typescript` ^6.0.3 - structural - @typescript-eslint/parser 8.74.0 peers `typescript <6.1.0` and ts-jest 29.4.15 peers `<7`; clears when both admit TS7 and the major is approved
+  + `@stylistic/eslint-plugin` ^5.10.0 - structural - the 6.x major is deferred to a later wave; clears when the major is approved
+  + `eslint` 10.16.0 exact - not a hold - notethink takes each eslint release first as the fleet canary and is never pinned back
+  + `@eslint/js` 10.0.1 exact - not a hold - the latest published release; eslint itself moves on a faster cadence
+  + `copy-webpack-plugin` 14.0.0 exact - not a hold - ncu offered nothing newer
+  + `@types/vscode` 1.146.0 exact - paired with `engines.vscode` ^1.146.0 in the root and `client/extension`, which rise together every wave
+  + `packageManager` pnpm@12.26.0 in the root - 12.27.0 is inside the 24h cooldown and clears on the next sweep; the three client sub-packages stay on 12.8.1, outside this wave
+  + Unpinned this wave: `sass` (the transient 1.108.0 hold cleared; ^1.108.2 taken)
++ decision 2026-12-04 (operator): the uncommitted changes outside this upgrade (board lines in one gap drawn as one line naming each, and restore and panel sessions matching only the workspace copy of a file) go into the same commit, unreviewed, with a story to review them
+
+
+--- batch --- [](?nt_divider=batch)
+
+
+### Review the gap line and workspace copy changes committed with 0.4.70
+
+Two changes went into the 0.4.70 commit with the dependency upgrade, passing lint, Jest and Playwright but without a review of their own. This story reviews each diff and fixes what the review finds.
+
+#### Tasks
+
++ [ ] review the gap line change against `CODING_STANDARDS.md` and its tests, and fix what the review finds
+  + every board line in one gap is drawn as a single line naming each, such as `batch & build target` (`gapFace` in `BoardLines.tsx`)
+  + paths: `BoardLines.tsx`, `BoardLines.test.tsx`, `BoardLines.top.test.tsx`, `playwright/specs/board-dividers.spec.ts`, `AUTHORING_GUIDE.md`, and the design note in `done.md`
++ [ ] review the workspace copy change against `CODING_STANDARDS.md` and its tests, and fix what the review finds
+  + panel and window restore match only the workspace's own copy of a file, so a `git:` HEAD copy of the same path never stands in for it (`isWorkspaceResource` in `pathops.ts`, `isWorkspaceDocumentAt` in `PanelSession.ts`, the `in_workspace` check in `waitForRestorableMdUri`)
+  + paths: `pathops.ts`, `pathops.test.ts`, `PanelSession.ts`, `extension.ts`
+  + add Jest cover for the `PanelSession.ts` and `extension.ts` paths if none exercises a non-workspace copy
++ [ ] bump the patch version
+
+#### Background
+
++ source: found outside the upgrade batch at its close, and committed with it on the operator's decision
+
+
 ### Make the build target line easy to drag [](?status=doing&tokens_estimated=8)
 
 Dragging the build target line on a board goes wrong in several ways. Its label text can be selected. A press on it sometimes starts a text selection over the cards beneath, and the drag moves that selection instead of the line. It is a thin target with no hover feedback, unlike the gap between two groups. After a drop, a second spinner appears beside the line, a moved message is squeezed in beside it, and the line cannot be dragged again for a while, so moving it five or six stories down in a run of short drags is unreliable. And once, straight after two moves in one project's board file, that project's whole group vanished from a folder board grouped by project, with no error logged. Once done, the line's text cannot be selected, a press on it always drags the line, it thickens on hover like a group gap, it can be dragged again the moment it is drawn in its new place, the only spinner is the one at the top, a failed move is reported under Warnings, and moving the line never drops a group from the board.
@@ -29,10 +100,9 @@ Dragging the build target line on a board goes wrong in several ways. Its label 
 + [X] report a refused or lost move under Warnings, and flash the Warnings tab when one arrives
   + today a refusal or a move not arriving within `MOVE_ARRIVAL_TIMEOUT_MS` is told beside the line (`buildlinehooks.ts:21`, `BoardLines.tsx:171`); nothing is drawn beside the line any more
   + the Warnings tab today shows only for collisions and opens the Collisions drawer (`BreadcrumbTrail.tsx:27-29`, `:123`)
-+ [ ] find why a group vanished from the board after the line was moved, and fix it
-  + reproduce on a folder board grouped by project, moving the line several times in one file while other board files change on disk
-  + follow the `@hello-pangea/dnd` invariant errors in Background as a lead: a card drag starting under the line
-  + if it cannot be reproduced, write down what was tried and the next measurement, and leave this task open
++ [ ] add a `debug` log of the group keys built after each parse, so the next real occurrence of a vanished group leaves evidence
+  + log in `mergeAggregateRoot`, where the groups are built, as Background's next measurement names
+  + the reproduction itself is this story's manual check in Review
 + [X] forward uncaught webview errors and unhandled rejections to the extension log
   + today only a React render error reaches it, posted as `renderError` from `NoteRenderer.tsx:82`, so an error thrown in a pointer handler leaves no trace
 + [X] cover with Jest and Playwright
@@ -74,7 +144,7 @@ Dragging the build target line on a board goes wrong in several ways. Its label 
 + evidence 2026-12-02: three `Uncaught Error: Invariant failed` render errors, the message `@hello-pangea/dnd` throws, were logged minutes later in the same window
 + cause confirmed 2026-12-02: with the drag's place taken from the host's snapshot, six pointer drags in a row on a real host failed at the second (no confirm modal, because the line was drawn as the plain rule), and passed six of six once the drag's place came from the parsed file
 + done 2026-12-02: the drag's slot, count and arrival come from the written divider in the notes (`writtenBuildLines` in `boardlineops.ts`); a move has arrived when the divider begins elsewhere in its file, which every group of a folder board sees alike, and a board with no divider in the file keeps the snapshot's count
-+ proceeded on the recommendation: a failed move is listed in the existing Warnings drawer (the collisions drawer) above the collisions, one entry per board file, and the tab pulses for 1.3s without reduced motion
++ decision 2026-12-04 (operator): confirmed the recommendation taken: a failed move is listed in the existing Warnings drawer (the collisions drawer) above the collisions, one entry per board file, and the tab pulses for 1.3s without reduced motion
 + finding 2026-12-02: uncaught errors and unhandled rejections are already posted as `renderError` by the webview page's own `window.onerror` and `window.onunhandledrejection` in `notethinkEditor.ts` (the `Uncaught Error: Invariant failed` entries in the evidence came through it), so no second listener is mounted; the host log path is now covered by two tests in `notethinkEditor.test.ts`
 + not reproduced 2026-12-02 (group vanishing): on a folder board grouped by project in the test harness, six moves of the line by key with the other board file re-posted and the activity snapshot alternating after each, both groups stayed drawn and no page error was raised; the likeliest cause is a press on the label falling through to the card beneath (the label took no pointer events) and starting a card drag, which this story ends but did not prove
 + not reproduced 2026-12-02 (group vanishing, real extension host): all four groups stayed drawn every time and no page error or `Invariant failed` was raised, so the label fall-through theory is not supported either
@@ -83,7 +153,7 @@ Dragging the build target line on a board goes wrong in several ways. Its label 
   + three ways: pressing on the line's label, pressing on the card just beneath the line, and holding a card drag while another file was edited and saved in a side editor
   + builds: each way on this build, and the first two also on a scratch build with the label taking no pointer events, no `preventDefault()` on the press and no `user-select` (the old label behaviour)
 + next measurement for the vanished group: the report was a large board over many projects; run the same moves on a workspace of 30 or more project files with several hundred stories while the files are saved in quick succession (the host re-parses each save), and log the group keys built after each save in `mergeAggregateRoot` to catch the group disappearing at build time; a disk write outside the editor is not seen by the web test host, so only a desktop host reproduces that part
-+ open question (policy): the vanished group was not reproduced in the test harness or on the real host, on the old build or this one, and the next measurement needs a large real workspace on a desktop host; keep the task open and the story at doing, add a `debug` log of the group keys built after each parse so the next real occurrence leaves evidence and move the reproduction to this story's manual check, or drop the task
++ decision 2026-12-04 (operator): log, then watch for it: add a `debug` log of the group keys built after each parse so the next real occurrence leaves evidence, and the reproduction moves to this story's manual check
 + ruled out, read from the code:
   + a delete event: the board still counted the file
   + a stuck optimistic projection: `useProjectedNotes.ts` clears it within 1.5s, and the group stayed gone
@@ -131,8 +201,8 @@ A Playwright case for the coordinator panel failed once in a full run and passed
 
 #### Tasks
 
-+ [ ] reproduce the failure under load and find what the click races
-+ [ ] fix the cause, in the panel or in the spec, without loosening the assertion
++ [ ] keep a half-typed message in the coordinator panel when a snapshot briefly lists no coordinator, so the open form and its text survive the row unmounting and remounting
++ [ ] cover with Jest, and with a Playwright case that posts a coordinator-less snapshot while the form holds text, without loosening the existing case's assertion
 + [ ] bump the patch version
 
 #### Background
@@ -143,7 +213,7 @@ A Playwright case for the coordinator panel failed once in a full run and passed
 + ruled out: no harness timer or host reply posts a second snapshot, and a repost with the same coordinator keeps the open form and its text; only a snapshot listing no coordinator unmounts the row and loses the form
 + not reproduced 2026-12-02 in 6 further full runs (561 cases, default workers) with the row's mount, unmount and snapshot count recorded and a trace kept on failure: the case passed every time and the row was never recorded failing; the likeliest cause is a coordinator-less snapshot or a docs change unmounting the row mid-click, unproven
 + decision 2026-12-02 (operator): go
-+ open question (policy): two agents could not reproduce the failure in dozens of runs of the case, 7 of them full-suite runs, so no fix rests on evidence; keep the story open for the next recurrence, make the panel keep a half-typed message when a snapshot briefly lists no coordinator (the only known way to lose the form, unproven as the cause), or close it as not reproduced
++ decision 2026-12-04 (operator): keep the half-typed message: the panel keeps a half-typed message when a snapshot briefly lists no coordinator (the only known way to lose the form, unproven as the cause of the failure)
 
 
 --- build target --- [](?nt_divider=build-target)

@@ -11,9 +11,12 @@ const PANEL_VIEWTYPE = 'notethink';
  * On reload a panel can deserialize before its source editor finishes restoring; the persisted state
  * carries only a bare path, so a plain file:// reconstruction fails for virtual-FS docs (notegit:, etc.).
  * Polls briefly for an open/visible/active .md editor matching the path and reuses its full uri instead.
+ * With a folder open only a document inside it matches, so another extension's read-only copy of the
+ * same path (a `git:` HEAD document) is never restored in the file's place.
  */
 async function waitForRestorableMdUri(preferred_path?: string): Promise<vscode.Uri | undefined> {
-	const matches = (uri: vscode.Uri): boolean => uri.path.endsWith('.md') && (!preferred_path || uri.path === preferred_path);
+	const in_workspace = (uri: vscode.Uri): boolean => !vscode.workspace.workspaceFolders?.length || vscode.workspace.getWorkspaceFolder(uri) !== undefined;
+	const matches = (uri: vscode.Uri): boolean => uri.path.endsWith('.md') && (!preferred_path || uri.path === preferred_path) && in_workspace(uri);
 	for (let attempt = 0; attempt < 30; attempt++) {
 		const open_doc = vscode.workspace.textDocuments.find((doc) => matches(doc.uri));
 		if (open_doc) { return open_doc.uri; }

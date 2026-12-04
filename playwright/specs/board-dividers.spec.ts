@@ -68,12 +68,12 @@ test.describe('Divider lines', () => {
         expect(await sequence(page)).toEqual(['Alpha', 'Beta', 'divider:build target', 'Gamma', 'divider:ship gate', 'Delta']);
     });
 
-    test('the kanban view draws each divider in every group it separates cards of, and after the last card of a group wholly above it', async ({ page }) => {
+    test('the kanban view draws each divider in every group it separates cards of, and after the last card of a group wholly above it, joined into one rule where they share a gap', async ({ page }) => {
         await openBoard(page, 'kanban');
-        await expect(page.getByTestId('board-divider')).toHaveCount(4);
+        await expect(page.getByTestId('board-divider')).toHaveCount(3);
         expect(await groupSequences(page)).toEqual([
             ['Beta', 'divider:build target', 'Gamma', 'divider:ship gate', 'Delta'],
-            ['Alpha', 'divider:build target', 'divider:ship gate'],
+            ['Alpha', 'divider:build target & ship gate'],
         ]);
     });
 
@@ -89,7 +89,7 @@ test.describe('Divider lines', () => {
         const target = page.locator('[data-board-divider="build-target"]');
         const other = page.locator('[data-board-divider="label"]');
         await expect(target).toHaveCount(2);
-        await expect(other).toHaveCount(2);
+        await expect(other).toHaveCount(1);
         await expect(page.getByTestId('board-line-ship').first()).toBeAttached();
         const style = (locator: ReturnType<Page['locator']>): Promise<{ style: string; width: string; color: string }> => locator.first().evaluate(el => {
             const css = getComputedStyle(el, '::before');
@@ -139,10 +139,11 @@ test.describe('Divider lines', () => {
     });
 
     for (const view of ['kanban', 'document']) {
-        test(`the ${view} view draws a line directly under the file title before the first card, and one after another in the same gap`, async ({ page }) => {
+        test(`the ${view} view draws a line directly under the file title before the first card, and two in the same gap as one rule naming both`, async ({ page }) => {
             await openBoard(page, view, 'board-dividers-top.md');
-            await expect(page.getByTestId('board-divider')).toHaveCount(2);
-            expect(await sequence(page)).toEqual(['divider:build target', 'divider:ship gate', 'Alpha', 'Beta']);
+            await expect(page.getByTestId('board-divider')).toHaveCount(1);
+            await expect(page.getByRole('separator')).toHaveCount(1);
+            expect(await sequence(page)).toEqual(['divider:build target & ship gate', 'Alpha', 'Beta']);
             await expect(page.getByText('--- build target ---')).toHaveCount(0);
             await expect(page.getByText('--- ship gate ---')).toHaveCount(0);
         });

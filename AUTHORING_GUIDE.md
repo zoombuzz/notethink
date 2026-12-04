@@ -509,10 +509,13 @@ optionally followed by a linetag block:
   `--- build target --- [](?nt_divider=build-target)` is written there with two
   blank lines either side; from then on only the written line is drawn. A board
   sorted away from file order draws the top line but cannot move it.
-- Where the build target line (written or top) and the ready to push line fall in
-  the same gap they are drawn as **one line**, `<label> & ready to push`, in the
-  build target line's own stroke. It moves as the build target line alone: the
-  ready to push line stays where it was and is drawn by itself once they part.
+- A gap has room for one line, so where several lines fall in the same gap
+  they are drawn as **one line** naming each in file order with ready to push
+  last, joined by `&`: `batch & build target`, or
+  `build target & ready to push`. It takes the stroke of the build target line
+  (written or top) where one is in the gap, else of the batch line, else of the
+  first divider. It moves as the build target line alone: the other lines stay
+  where they were and are drawn by themselves once they part.
 - The **batch line**, `--- batch --- [](?nt_divider=batch)` (the label `batch` in
   any case works too), is written only while a batch is handed to a coordinator.
   The stories above it are the batch being built now. It is drawn in the

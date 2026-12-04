@@ -9775,6 +9775,7 @@ Where the build target line and the ready to push line fall in the same gap, two
 
 + decision 2026-11-30 (operator): the two become a single line saying build target, or whatever that line says, ampersand ready to push, and dragging it moves only the build target, since ready to push is not draggable
 + builds on: `LabelledRule` and `DraggableBuildTargetLine` in `BoardLines.tsx`
++ Design revised 2026-12-04: every line in one gap joins, not only these two, since lines overlay the gap and two stacked rules overlap; a batch line written above the build target line reads `batch & build target` (`gapFace` in `BoardLines.tsx`)
 
 
 ### Draw the batch line [](?tokens_estimated=3)

@@ -1,4 +1,5 @@
-import { isPathWithin } from './pathops';
+import * as vscode from 'vscode';
+import { isPathWithin, isWorkspaceResource } from './pathops';
 
 describe('pathops', () => {
 	describe('isPathWithin()', () => {
@@ -52,6 +53,25 @@ describe('pathops', () => {
 
 		it('skips empty/garbage root entries instead of treating them as cwd', () => {
 			expect(isPathWithin('/a/x.md', ['', '   '])).toBe(false);
+		});
+	});
+
+	describe('isWorkspaceResource()', () => {
+		const remote_base = vscode.Uri.parse('vscode-remote://ssh-remote+host/ws');
+
+		it('takes a document of the workspace scheme and authority as the file itself', () => {
+			expect(isWorkspaceResource(vscode.Uri.parse('vscode-remote://ssh-remote+host/ws/oma/todo.md'), remote_base)).toBe(true);
+			expect(isWorkspaceResource(vscode.Uri.file('/ws/oma/todo.md'), vscode.Uri.file('/ws'))).toBe(true);
+		});
+
+		it('refuses the git extension\'s HEAD copy of the same path', () => {
+			const head_copy = vscode.Uri.parse('git://ssh-remote+host/ws/oma/todo.md');
+			expect(head_copy.path).toBe('/ws/oma/todo.md');
+			expect(isWorkspaceResource(head_copy, remote_base)).toBe(false);
+		});
+
+		it('refuses the same path on another remote', () => {
+			expect(isWorkspaceResource(vscode.Uri.parse('vscode-remote://ssh-remote+other/ws/oma/todo.md'), remote_base)).toBe(false);
 		});
 	});
 });

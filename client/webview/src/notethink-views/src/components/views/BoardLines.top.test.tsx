@@ -126,10 +126,13 @@ describe('the build target and ready to push lines in one gap', () => {
         expect(screen.getByTestId('board-divider')).not.toHaveAttribute('data-board-joined');
     });
 
-    it('leaves another divider in the gap stacked as it was', () => {
+    it('joins another divider in the gap too, naming it before the ship line', () => {
         render(<BoardLines kinds={['ship', divider('build target', { build_target: true }), divider('other')]} />);
-        expect(screen.getAllByTestId('board-divider')).toHaveLength(2);
-        expect(screen.getAllByTestId('board-divider')[1]).toHaveAttribute('data-board-divider', 'label');
+        expect(screen.getAllByRole('separator')).toHaveLength(1);
+        const rule = screen.getByTestId('board-divider');
+        expect(rule).toHaveAttribute('data-board-divider', 'build-target');
+        expect(rule).toHaveAttribute('data-board-joined', 'ship label');
+        expect(rule).toHaveTextContent('build target & other & ready to push');
     });
 });
 
@@ -144,11 +147,44 @@ describe('the batch line', () => {
         expect(line).toHaveAttribute('aria-label', 'Batch line: the stories above this line are the batch being built now');
     });
 
-    it('stacks with the build target and ship lines, which still join each other', () => {
-        render(<BoardLines kinds={['ship', divider('build target', { build_target: true }), divider('batch', { batch: true })]} />);
-        const lines = screen.getAllByTestId('board-divider');
-        expect(lines.map(line => line.getAttribute('data-board-divider'))).toEqual(['build-target', 'batch']);
-        expect(lines[0]).toHaveAttribute('data-board-joined', 'ship');
-        expect(lines[1]).not.toHaveAttribute('data-board-joined');
+    it('joins the build target line written below it in one gap, as one rule saying batch & build target that moves as the build target', () => {
+        const board = { ...bare(1), build_after: 1 };
+        const { drag, post } = dragFor(board);
+        const batch = divider('batch', { batch: true, style: 'dashed' });
+        const target = divider('build target', { build_target: true });
+        render(<BoardLines kinds={[batch, target]} drag={drag} slot={drag.line_slot} />);
+        expect(screen.getAllByRole('separator')).toHaveLength(1);
+        const rule = screen.getByTestId('board-divider');
+        expect(rule).toHaveTextContent(/^batch & build target$/);
+        expect(rule).toHaveAttribute('data-board-divider', 'build-target');
+        expect(rule).toHaveAttribute('data-board-joined', 'batch');
+        expect(rule.className).toContain('single');
+        expect(rule.className).toContain('highlight');
+        expect(rule).toHaveAttribute('aria-label', `${boardLineLabel(batch)}. ${boardLineLabel(target)}`);
+        expect(rule).toHaveAttribute('tabindex', '0');
+        fireEvent.keyDown(rule, { key: 'ArrowDown' });
+        fireEvent.keyDown(rule, { key: 'Enter' });
+        fireEvent.click(screen.getByTestId('confirm-modal-ok'));
+        expect(post).toHaveBeenCalledWith({ type: 'boardLineMove', doc_path: BOARD_PATH, after: 2, after_id: 'b' });
+    });
+
+    it('joins the build target and ship lines in one gap into the one rule, in file order with the ship line last', () => {
+        render(<BoardLines kinds={['ship', divider('batch', { batch: true }), divider('build target', { build_target: true })]} />);
+        expect(screen.getAllByRole('separator')).toHaveLength(1);
+        const rule = screen.getByTestId('board-divider');
+        expect(rule).toHaveTextContent('batch & build target & ready to push');
+        expect(rule).toHaveAttribute('data-board-divider', 'build-target');
+        expect(rule).toHaveAttribute('data-board-joined', 'ship batch');
+    });
+
+    it('leads the rule it shares with the ship line where no build target line is in the gap, and is never a drag handle', () => {
+        const { drag } = dragFor({ ...bare(1), build_after: 1 });
+        render(<BoardLines kinds={['ship', divider('batch', { batch: true, style: 'dashed' })]} drag={drag} />);
+        const rule = screen.getByTestId('board-divider');
+        expect(rule).toHaveTextContent('batch & ready to push');
+        expect(rule).toHaveAttribute('data-board-divider', 'batch');
+        expect(rule.className).toContain('dashed');
+        expect(rule).not.toHaveAttribute('tabindex');
+        expect(screen.queryByTestId('board-line-ship')).toBeNull();
     });
 });

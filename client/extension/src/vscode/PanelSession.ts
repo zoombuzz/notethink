@@ -7,7 +7,7 @@ import { type TextChange, docHashesOf, firstInvalidChange, logEditTextChanges, o
 import { chooseTargetColumn, type TargetColumnGroup } from '../lib/chooseTargetColumn';
 import { debug, writeToLog, writeToLogAtLevel, writeToErrorLog } from '../lib/errorops';
 import { globMatches } from '../lib/globMatch';
-import { isPathWithin, isWithinWorkspace } from '../lib/pathops';
+import { isPathWithin, isWithinWorkspace, isWorkspaceResource } from '../lib/pathops';
 import {
     applyBagDelta,
     buildSettingsCascadePayload,
@@ -60,7 +60,7 @@ const INERT_BASE_URI = vscode.Uri.file('/');
  */
 async function applyEditTextChanges(document: vscode.TextDocument, uri: vscode.Uri, changes: Array<TextChange>): Promise<void> {
 	const sorted_changes = [...changes].sort((a, b) => b.from - a.from);
-	const existing = vscode.window.visibleTextEditors.find(ed => ed.document.uri.path === uri.path);
+	const existing = vscode.window.visibleTextEditors.find(ed => ed.document.uri.path === uri.path && isWorkspaceResource(ed.document.uri, uri));
 	if (existing) {
 		// preserve the caret across the edit
 		const anchor_offset = document.offsetAt(existing.selection.anchor);
@@ -174,6 +174,11 @@ export class PanelSession {
 		return this.base_uri.with({ path: absolute_path });
 	}
 
+	// whether a document is the workspace's own copy of the file at doc_path, never another scheme's copy of that path
+	private isWorkspaceDocumentAt(uri: vscode.Uri, doc_path: string | undefined): boolean {
+		return uri.path === doc_path && isWorkspaceResource(uri, this.base_uri);
+	}
+
 	/**
 	 * Wires the panel: install the webview HTML, build the initial doc, arm the
 	 * active-file watcher, register every vscode listener, and subscribe to webview
@@ -276,7 +281,7 @@ export class PanelSession {
 			return;
 		}
 		if (!this.active_path) { return; }
-		const current_editor = vscode.window.visibleTextEditors.find(ed => ed.document.uri.path === this.active_path);
+		const current_editor = vscode.window.visibleTextEditors.find(ed => this.isWorkspaceDocumentAt(ed.document.uri, this.active_path));
 		if (current_editor) {
 			// only reached outside folder mode, since that branch already returned - never folder-scoped
 			this.active_doc = await this.buildDoc(current_editor.document, false);
@@ -349,7 +354,7 @@ export class PanelSession {
 
 	private sendCurrentSelection(follows_document = false): void {
 		if (!this.active_path) { return; }
-		const editor = vscode.window.visibleTextEditors.find(ed => ed.document.uri.path === this.active_path);
+		const editor = vscode.window.visibleTextEditors.find(ed => this.isWorkspaceDocumentAt(ed.document.uri, this.active_path));
 		if (editor) {
 			const head = editor.document.offsetAt(editor.selection.active);
 			const anchor = editor.document.offsetAt(editor.selection.anchor);
@@ -394,7 +399,7 @@ export class PanelSession {
 		if (!this.active_path) { return; }
 		if (!readFlatSetting('watchUnopenedFilesInViewer')) { return; }
 		// a visible editor already drives onDidChangeTextDocument; this only fills the gap when there is none
-		const visible = vscode.window.visibleTextEditors.find(ed => ed.document.uri.path === this.active_path);
+		const visible = vscode.window.visibleTextEditors.find(ed => this.isWorkspaceDocumentAt(ed.document.uri, this.active_path));
 		if (visible) { return; }
 		this.armActiveFileWatcher();
 	}
@@ -472,7 +477,7 @@ export class PanelSession {
 
 	// debounce delay is adaptive (debounceMsFor): a slow-parsing doc self-throttles instead of a fixed interval
 	private onDidChangeTextDocument(e: vscode.TextDocumentChangeEvent): void {
-		if (e.document.uri.path !== this.active_path) { return; }
+		if (!this.isWorkspaceDocumentAt(e.document.uri, this.active_path)) { return; }
 		if (this.change_timer) { clearTimeout(this.change_timer); }
 		this.change_timer = setTimeout(async () => {
 			this.change_timer = undefined;
@@ -494,7 +499,7 @@ export class PanelSession {
 
 	// switch displayed document when the user switches to a different .md editor
 	private async onDidChangeActiveTextEditor(editor: vscode.TextEditor | undefined): Promise<void> {
-		if (!editor || !editor.document.uri.path.endsWith('.md')) { return; }
+		if (!editor || !editor.document.uri.path.endsWith('.md') || !isWorkspaceResource(editor.document.uri, this.base_uri)) { return; }
 		if (editor.document.uri.path === this.active_path) { return; }
 		try {
 			// a newly active editor can be inside the folder integration too, rendering through the aggregate
@@ -532,7 +537,7 @@ export class PanelSession {
 
 	// track text editor selection changes - debounced to avoid flooding the webview
 	private onDidChangeTextEditorSelection(e: vscode.TextEditorSelectionChangeEvent): void {
-		if (e.textEditor.document.uri.path !== this.active_path) { return; }
+		if (!this.isWorkspaceDocumentAt(e.textEditor.document.uri, this.active_path)) { return; }
 		// the change handler sends selection after re-parse, to keep MDAST and caret in sync
 		if (this.change_timer) { return; }
 		if (this.selection_timer) { clearTimeout(this.selection_timer); }
@@ -591,7 +596,7 @@ export class PanelSession {
 		try {
 			// after a window reload VS Code may restore editors in unpredictable order, so re-check the active .md file
 			const current_editor = vscode.window.activeTextEditor;
-			if (current_editor?.document.uri.path.endsWith('.md') && current_editor.document.uri.path !== this.active_path) {
+			if (current_editor?.document.uri.path.endsWith('.md') && isWorkspaceResource(current_editor.document.uri, this.base_uri) && current_editor.document.uri.path !== this.active_path) {
 				// setIntegration arrives before requestInitialState on reload, so integration_path may already be set
 				this.active_doc = await this.buildDoc(current_editor.document, this.isFolderScoped(current_editor.document.uri.path));
 				this.active_path = current_editor.document.uri.path;
@@ -772,7 +777,7 @@ export class PanelSession {
 
 	// reveals/selects in a visible editor without opening anything; returns true if handled
 	private revealInVisibleEditor(doc_path: string, from: number, to: number, switch_editor: boolean): boolean {
-		const existing = vscode.window.visibleTextEditors.find(ed => ed.document.uri.path === doc_path);
+		const existing = vscode.window.visibleTextEditors.find(ed => this.isWorkspaceDocumentAt(ed.document.uri, doc_path));
 		if (!existing) { return false; }
 		const document = existing.document;
 		const start_pos = document.positionAt(from);
@@ -1421,7 +1426,7 @@ export class PanelSession {
 				await this.revealByOpening(target_path, 0, 0, true);
 			}
 			const current_editor = vscode.window.activeTextEditor;
-			if (current_editor?.document.uri.path.endsWith('.md') && current_editor.document.uri.path !== this.active_path) {
+			if (current_editor?.document.uri.path.endsWith('.md') && isWorkspaceResource(current_editor.document.uri, this.base_uri) && current_editor.document.uri.path !== this.active_path) {
 				// switching TO current_file mode just cleared integration_path - never folder-scoped
 				this.active_doc = await this.buildDoc(current_editor.document, false);
 				this.active_path = current_editor.document.uri.path;

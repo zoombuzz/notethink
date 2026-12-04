@@ -1,27 +1,27 @@
 # Prod-ready Results
-# Version: 0.4.69
-# Date: 2026-12-02T18:55:00Z
-# Tree: HEAD release 0.4.68 plus the uncommitted 0.4.69 batch (BoardLines, buildlinehooks, boardlineops, dividerops, boardlinedragops, BreadcrumbTrail, CollisionsDrawer, ToolbarTab, SCSS modules, five l10n bundles, README.md, CHANGELOG.md, two board-lines specs, notethinkEditor.test.ts, the new buildlinehooks.test.ts), the story board and the two test reports
-# Stories: make-the-build-target-line-easy-to-drag doing -> doing (held on one open task and an open policy question); make-the-coordinator-send-spec-reliable-under-load doing -> doing (held, not built)
-# Ship verdict: Not ready to ship as done: both stories held at doing on open policy questions; the batch work itself passes every check
+# Version: 0.4.70
+# Date: 2026-12-04T19:14:14Z
+# Tree: HEAD release 0.4.69 plus the working tree; batch paths package.json, client/extension/package.json, pnpm-lock.yaml, docstech/users/cleverlight/todo.md
+# Stories: upgrade-npm-packages-for-notethink-wave-1-minor-patch-2026-12-04 doing -> code-review
+# Ship verdict: Ready to ship: /push-prod will move "Upgrade NPM packages for notethink (wave 1 minor/patch 2026-12-04)" to done.md
 # ---
-Overseer inbox | skipped | no overseer review (ABSENT) | n/a
-Story-state intake | ok | 2 at doing | fresh
-Story reconciliation | ok | one open task on the build target story held for the operator, none narrowed; the second story unbuilt by design | fresh
-Build | ok | webpack built by the test-playwright script, 6 configs compiled | fresh
-Lint | ok | 0 errors, 6 warnings | fresh
-Project guards | skipped | none for this project | n/a
-Dependency audit | skipped | not run, no change to dependencies | n/a
-CODING_STANDARDS | ok | mechanical checks and inline pass clean, no fixes needed | fresh
-Exposure | ok | public: scan clean, judgement pass clean | fresh
-Fleet fix check | ok | no hit on either check | fresh
-Jest | ok | 4478 passed, 0 failed, 199 suites | fresh
-Playwright | ok | 567 passed, 0 failed, 0 flaky, 0 skipped | fresh
-Todo/Done | ok | board-format-check 0 findings (one long bullet split during close) | fresh
-Story-state advance | skipped | both stories left at doing | n/a
-Version bump | ok | 0.4.69 | fresh
+Repository visibility | public | measured
+Story-state intake | 1 batch story at doing; other stories outside stories= not touched | fresh
+Story reconciliation | all tasks already ticked | fresh
+Overseer inbox | not run by this close, no review reached it | skipped
+Build | pass (pnpm run build, webpack 5.113.0) | fresh
+Lint | pass, 0 errors, 6 warnings | fresh
+Project guards | covered by lint and Jest | skipped
+Dependency audit | pass, no known vulnerabilities (high or critical) | fresh
+CODING_STANDARDS | clean for the batch paths | fresh
+Exposure | public: scan clean, story prose reworded | fresh
+Fleet fix check | not a fleet fix, dependency wave | fresh
+Jest | 4483/4483 passed (199 files) | fresh
+Playwright | 567/567 passed, 0 flaky | fresh (after installing the Chromium build Playwright 1.65.2 needs)
+Todo/Done | board format 0 findings | fresh
+Story-state advance | doing -> code-review, move rehearsed | fresh
+Version bump | 0.4.70 | fresh
 # --- Fixed during review ---
-Board: one 853-character bullet in the build target story split into a short bullet with child bullets.
+Exposure: reworded the story Background and task notes to drop internal tool, rule and run-directory references (public repo).
 # --- Open ---
-make-the-build-target-line-easy-to-drag: task "find why a group vanished from the board after the line was moved, and fix it" open, not reproduced; open policy question for the operator.
-make-the-coordinator-send-spec-reliable-under-load: all tasks open, open policy question for the operator.
+none

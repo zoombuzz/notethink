@@ -10,7 +10,7 @@ import { useBuildLineControls } from "../../lib/buildlinehooks";
 import { BUILD_TARGET_LABEL } from "../../lib/dividerops";
 import ConfirmModal from "../ConfirmModal";
 import { isChildNote, renderBodyItems } from "../../lib/renderops";
-import type { DividerStyle, NoteDivider, NoteProps } from "../../types/NoteProps";
+import type { DividerStyle, NoteProps } from "../../types/NoteProps";
 import line_styles from "./BoardLines.module.scss";
 
 /** the words a line carries as its accessible name and its tooltip, saying what it marks */
@@ -30,24 +30,69 @@ function markName(kind: BoardLineMark): string {
     return typeof kind === 'string' ? kind : 'divider';
 }
 
-// a stable React key for a mark: two dividers in one gap are told apart by their place in the file
-function markKey(kind: BoardLineMark): string {
-    return typeof kind === 'string' ? kind : `divider-${kind.position.start.offset}`;
-}
-
 // whether a mark is a build target line, written in the file or drawn at the top of a board that has none
 function isBuildTargetMark(kind: BoardLineMark): boolean {
     return kind === 'top' || (typeof kind !== 'string' && kind.build_target);
 }
 
-// the words and stroke of a build target line, written or top; joined with the ship line the label and tooltip say both
-function buildTargetFace(kind: BoardLineMark, joined: boolean): { label: string; style: DividerStyle; aria_label: string } {
-    const own_label = typeof kind === 'string' ? BUILD_TARGET_LABEL : kind.label;
-    const own_style: DividerStyle = typeof kind === 'string' ? 'single' : kind.style;
-    const own_aria = boardLineLabel(kind);
-    return joined
-        ? { label: `${own_label} & ${l10n.t('ready to push')}`, style: own_style, aria_label: `${own_aria}. ${boardLineLabel('ship')}` }
-        : { label: own_label, style: own_style, aria_label: own_aria };
+// what a mark is called in its rule's data-board-divider and data-board-joined attributes
+function ruleName(kind: BoardLineMark): string {
+    if (isBuildTargetMark(kind)) { return 'build-target'; }
+    if (typeof kind === 'string') { return kind; }
+    return kind.batch ? 'batch' : 'label';
+}
+
+// the words a mark puts on its rule
+function markWords(kind: BoardLineMark): string {
+    if (kind === 'ship') { return l10n.t('ready to push'); }
+    return kind === 'top' ? BUILD_TARGET_LABEL : kind.label;
+}
+
+// whether a mark is drawn in the highlight colour: every line but a plain labelled divider
+function isHighlightMark(kind: BoardLineMark): boolean {
+    return typeof kind === 'string' || kind.build_target || !!kind.batch;
+}
+
+/**
+ * The one rule drawn for every line in a gap, since a gap has room for one. The lead mark gives the rule its
+ * stroke and its drag: the lowest build target line, else the first batch line, else the first divider,
+ * else the ship line. The words and tooltip name every mark in file order, the ship line last.
+ * - joined: the marks other than the lead, drawn as part of its rule
+ */
+interface GapFace {
+    lead: BoardLineMark;
+    joined: BoardLineMark[];
+    label: string;
+    style: DividerStyle;
+    highlight: boolean;
+    aria_label: string;
+}
+
+// the face of the one rule for the lines in a gap (see GapFace)
+function gapFace(kinds: ReadonlyArray<BoardLineMark>): GapFace {
+    const target = kinds.reduce((found, kind, index) => (isBuildTargetMark(kind) ? index : found), -1);
+    const batch = kinds.findIndex(kind => typeof kind !== 'string' && !!kind.batch);
+    const divider = kinds.findIndex(kind => kind !== 'ship');
+    const lead = kinds[target >= 0 ? target : batch >= 0 ? batch : divider >= 0 ? divider : 0];
+    const ordered = [...kinds.filter(kind => kind !== 'ship'), ...kinds.filter(kind => kind === 'ship')];
+    return {
+        lead,
+        joined: kinds.filter(kind => kind !== lead),
+        label: ordered.map(markWords).join(' & '),
+        style: lead === 'ship' ? 'dashed' : lead === 'top' ? 'single' : lead.style,
+        highlight: kinds.some(isHighlightMark),
+        aria_label: ordered.map(boardLineLabel).join('. '),
+    };
+}
+
+// the attributes naming what a gap's rule draws: its lead, whether it is the top line, and the marks joined into it
+function gapRuleAttributes(face: GapFace): Record<string, string> {
+    return {
+        'data-board-divider': ruleName(face.lead),
+        'data-testid': 'board-divider',
+        ...(face.lead === 'top' ? { 'data-board-top': 'true' } : {}),
+        ...(face.joined.length > 0 ? { 'data-board-joined': face.joined.map(ruleName).join(' ') } : {}),
+    };
 }
 
 /**
@@ -90,19 +135,7 @@ interface MovableRuleControls {
     ghost: { offset: number; horizontal: boolean } | undefined;
 }
 
-// an authored divider: the build target and batch lines are drawn in the highlight colour, any other in grey
-function DividerLine(props: { divider: NoteDivider }): ReactElement {
-    const { divider } = props;
-    return (
-        <LabelledRule label={divider.label}
-                      style={divider.style}
-                      highlight={divider.build_target || !!divider.batch}
-                      aria_label={boardLineLabel(divider)}
-                      extra={{ 'data-board-divider': divider.build_target ? 'build-target' : divider.batch ? 'batch' : 'label', 'data-testid': 'board-divider' }} />
-    );
-}
-
-// the ship line: a dashed labelled rule in the highlight colour
+// the ship line alone in its gap: a dashed labelled rule in the highlight colour
 function ShipLine(): ReactElement {
     return (
         <LabelledRule label={l10n.t('ready to push')}
@@ -114,17 +147,10 @@ function ShipLine(): ReactElement {
     );
 }
 
-// the build target line where it cannot be moved: sorted away from file order, or with no drag mounted
-function BuildTargetLine(props: { kind: BoardLineMark; joined: boolean }): ReactElement {
-    const { kind, joined } = props;
-    const face = buildTargetFace(kind, joined);
-    return (
-        <LabelledRule label={face.label}
-                      style={face.style}
-                      highlight
-                      aria_label={face.aria_label}
-                      extra={{ 'data-board-divider': 'build-target', 'data-testid': 'board-divider', ...(kind === 'top' ? { 'data-board-top': 'true' } : {}), ...(joined ? { 'data-board-joined': 'ship' } : {}) }} />
-    );
+// the rule for the lines in a gap where it cannot be moved: no build target line leads it, or no drag is mounted
+function GapLine(props: { face: GapFace }): ReactElement {
+    const { face } = props;
+    return <LabelledRule label={face.label} style={face.style} highlight={face.highlight} aria_label={face.aria_label} extra={gapRuleAttributes(face)} />;
 }
 
 /**
@@ -132,26 +158,23 @@ function BuildTargetLine(props: { kind: BoardLineMark; joined: boolean }): React
  * as a focusable separator that a drag or the arrow keys take to another gap. The move shows as a ghost
  * line in the gap it would take, and a confirmation names the story the line will include in the next
  * build before anything is written. The move shows on the view's one pending-work spinner until the line is
- * drawn in its new place, and a refused or lost move is reported under Warnings (see useBuildLineControls). `joined` is set where the ready to push line shares the gap: the one line says
- * both, and a move takes the build target alone.
+ * drawn in its new place, and a refused or lost move is reported under Warnings (see useBuildLineControls).
+ * Where other lines share the gap (the batch line, the ready to push line) the one rule says them all, and
+ * a move takes the build target alone.
  */
-function DraggableBuildTargetLine(props: { kind: BoardLineMark; drag: BuildLineDrag; joined: boolean }): ReactElement {
-    const { kind, drag, joined } = props;
+function DraggableBuildTargetLine(props: { face: GapFace; drag: BuildLineDrag }): ReactElement {
+    const { face, drag } = props;
     const controls = useBuildLineControls(drag);
-    const face = buildTargetFace(kind, joined);
     const first = drag.gaps[0]?.after ?? drag.board.ship_after;
     const last = drag.gaps[drag.gaps.length - 1]?.after ?? drag.line_after;
     return (
         <>
             <LabelledRule label={face.label}
                           style={face.style}
-                          highlight
+                          highlight={face.highlight}
                           aria_label={face.aria_label}
                           extra={{
-                              'data-board-divider': 'build-target',
-                              'data-testid': 'board-divider',
-                              ...(kind === 'top' ? { 'data-board-top': 'true' } : {}),
-                              ...(joined ? { 'data-board-joined': 'ship' } : {}),
+                              ...gapRuleAttributes(face),
                               ...(controls.dragging ? { 'data-dragging': 'true' } : {}),
                           }}
                           controls={{
@@ -182,22 +205,19 @@ function DraggableBuildTargetLine(props: { kind: BoardLineMark; drag: BuildLineD
 /**
  * BoardLines draws the lines that fall at one position among a view's stories. The one component every
  * view shares, so no card type draws a line or branches on one. The ship line is a dashed labelled rule
- * and the build target line a labelled rule, both in the highlight colour; where several fall at one
- * position they stack in the order given, except that the build target line and the ship line in one gap
- * are drawn as the one line.
+ * and the build target line a labelled rule, both in the highlight colour. Lines overlay the gap and take
+ * no room, so a gap has room for one rule: where several fall at one position (the batch line and the
+ * build target line, say) they are drawn as the one rule naming them all (see GapFace).
  * - kinds: the lines at this position
  * - edge: when set, the lines overlay a gap instead of taking room of their own, so no card moves. `before` and `after` are the edges of a windowed group's row (its rows are placed by solved offsets); `top` is the gap between a group's title and its first card, for a group whose container is positioned; `gap` is any other gap, within a zero-size anchor that takes the gap's own room back
- * - drag: when set, the lowest build target line here can be moved
+ * - drag: when set, the rule can be moved where a build target line leads it
  * - slot: the slot of the list these lines fill, so only the slot holding the written build target line takes the drag; without it the drag applies here
  */
 export default function BoardLines(props: { kinds: ReadonlyArray<BoardLineMark>; edge?: 'before' | 'after' | 'top' | 'gap'; drag?: BuildLineDrag; slot?: number }): ReactElement | null {
     const { kinds, edge, slot } = props;
     const drag = props.drag && (slot === undefined || props.drag.line_slot === slot) ? props.drag : undefined;
     if (kinds.length === 0) { return null; }
-    // the lowest build target line here takes the drag; the ship line sharing the gap is drawn as part of it
-    const target = kinds.reduce((found, kind, index) => (isBuildTargetMark(kind) ? index : found), -1);
-    const joined = target >= 0 && kinds.includes('ship');
-    const movable = drag ? target : -1;
+    const face = gapFace(kinds);
     const classes = [line_styles.boardLines];
     if (edge === 'before') { classes.push(line_styles.edgeBefore); }
     if (edge === 'after') { classes.push(line_styles.edgeAfter); }
@@ -205,15 +225,11 @@ export default function BoardLines(props: { kinds: ReadonlyArray<BoardLineMark>;
     if (edge === 'gap') { classes.push(line_styles.edgeGap); }
     return (
         <div className={classes.join(' ')} data-board-lines={kinds.map(markName).join(' ')} data-testid="board-lines">
-            {kinds.map((kind, index) => {
-                if (kind === 'ship') { return joined ? null : <ShipLine key={kind} />; }
-                if (index === target) {
-                    return drag && index === movable
-                        ? <DraggableBuildTargetLine key={markKey(kind)} kind={kind} drag={drag} joined={joined} />
-                        : <BuildTargetLine key={markKey(kind)} kind={kind} joined={joined} />;
-                }
-                return typeof kind === 'string' ? null : <DividerLine key={markKey(kind)} divider={kind} />;
-            })}
+            {face.lead === 'ship' && face.joined.length === 0
+                ? <ShipLine />
+                : drag && isBuildTargetMark(face.lead)
+                    ? <DraggableBuildTargetLine face={face} drag={drag} />
+                    : <GapLine face={face} />}
         </div>
     );
 }

@@ -64,3 +64,13 @@ export function isWithinWorkspace(target_path: string, options?: IsPathWithinOpt
     const root_paths = (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.path);
     return isPathWithin(target_path, root_paths, options);
 }
+
+/**
+ * Whether a document's URI is the workspace's own copy of a file: the same scheme and authority as the
+ * workspace's base URI. Another extension's read-only copy of the same path (the git extension's `git:`
+ * HEAD document behind the quick diff, say) shares the path but not the scheme, so a match on path
+ * alone would let it stand in for the file, with no workspace-relative path and the wrong text.
+ */
+export function isWorkspaceResource(uri: Pick<vscode.Uri, 'scheme' | 'authority'>, base_uri: Pick<vscode.Uri, 'scheme' | 'authority'>): boolean {
+    return uri.scheme === base_uri.scheme && uri.authority === base_uri.authority;
+}

@@ -185,6 +185,17 @@ test.describe('Coordinators in the Card drawer', () => {
             await expect(page.getByTestId('coordinator-send-text')).toHaveValue('');
         });
 
+        test('keeps a half-typed message when a snapshot briefly lists no coordinator', async ({ page }) => {
+            await openBoards(page, ['demo'], [DEMO_COORDINATOR]);
+            await openCoordinators(page);
+            await page.getByTestId('coordinator-send-toggle').click();
+            await page.getByTestId('coordinator-send-text').fill('half typed message');
+            await postSnapshot(page, []);
+            await expect(page.getByTestId('coordinator-row')).toHaveCount(0);
+            await postSnapshot(page, [DEMO_COORDINATOR]);
+            await expect(page.getByTestId('coordinator-send-text')).toHaveValue('half typed message');
+        });
+
         test('says why a send did not go', async ({ page }) => {
             await openBoards(page, ['demo'], [DEMO_COORDINATOR]);
             await openCoordinators(page);

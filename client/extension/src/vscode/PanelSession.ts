@@ -174,9 +174,14 @@ export class PanelSession {
 		return this.base_uri.with({ path: absolute_path });
 	}
 
-	// whether a document is the workspace's own copy of the file at doc_path, never another scheme's copy of that path
+	// whether a document is the workspace's own copy of its path, never another scheme's copy of it
+	private isWorkspaceCopy(uri: vscode.Uri): boolean {
+		return isWorkspaceResource(uri, this.base_uri);
+	}
+
+	// whether a document is the workspace's own copy of the file at doc_path
 	private isWorkspaceDocumentAt(uri: vscode.Uri, doc_path: string | undefined): boolean {
-		return uri.path === doc_path && isWorkspaceResource(uri, this.base_uri);
+		return uri.path === doc_path && this.isWorkspaceCopy(uri);
 	}
 
 	/**
@@ -499,7 +504,7 @@ export class PanelSession {
 
 	// switch displayed document when the user switches to a different .md editor
 	private async onDidChangeActiveTextEditor(editor: vscode.TextEditor | undefined): Promise<void> {
-		if (!editor || !editor.document.uri.path.endsWith('.md') || !isWorkspaceResource(editor.document.uri, this.base_uri)) { return; }
+		if (!editor || !editor.document.uri.path.endsWith('.md') || !this.isWorkspaceCopy(editor.document.uri)) { return; }
 		if (editor.document.uri.path === this.active_path) { return; }
 		try {
 			// a newly active editor can be inside the folder integration too, rendering through the aggregate
@@ -596,7 +601,7 @@ export class PanelSession {
 		try {
 			// after a window reload VS Code may restore editors in unpredictable order, so re-check the active .md file
 			const current_editor = vscode.window.activeTextEditor;
-			if (current_editor?.document.uri.path.endsWith('.md') && isWorkspaceResource(current_editor.document.uri, this.base_uri) && current_editor.document.uri.path !== this.active_path) {
+			if (current_editor?.document.uri.path.endsWith('.md') && this.isWorkspaceCopy(current_editor.document.uri) && current_editor.document.uri.path !== this.active_path) {
 				// setIntegration arrives before requestInitialState on reload, so integration_path may already be set
 				this.active_doc = await this.buildDoc(current_editor.document, this.isFolderScoped(current_editor.document.uri.path));
 				this.active_path = current_editor.document.uri.path;
@@ -1426,7 +1431,7 @@ export class PanelSession {
 				await this.revealByOpening(target_path, 0, 0, true);
 			}
 			const current_editor = vscode.window.activeTextEditor;
-			if (current_editor?.document.uri.path.endsWith('.md') && isWorkspaceResource(current_editor.document.uri, this.base_uri) && current_editor.document.uri.path !== this.active_path) {
+			if (current_editor?.document.uri.path.endsWith('.md') && this.isWorkspaceCopy(current_editor.document.uri) && current_editor.document.uri.path !== this.active_path) {
 				// switching TO current_file mode just cleared integration_path - never folder-scoped
 				this.active_doc = await this.buildDoc(current_editor.document, false);
 				this.active_path = current_editor.document.uri.path;

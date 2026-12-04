@@ -3,12 +3,14 @@
  *
  * activate() registers notethink.openViewer, whose guard decides between three outcomes:
  * open on the active .md file, open docless (the board aggregates the workspace root),
- * or warn because there is neither a file nor a folder to show.
+ * or warn because there is neither a file nor a folder to show. It also registers the panel serializer,
+ * which restores a panel on the workspace's own copy of a file, never another scheme's copy of its path.
  */
 
 import * as vscode from 'vscode';
 import { Uri } from './__mocks__/vscode';
 import { activate } from './extension';
+import { NotethinkEditorProvider } from './vscode/notethinkEditor';
 
 type WorkspaceMutable = {
 	workspaceFolders: Array<{ uri: Uri; name: string; index: number }> | undefined;
@@ -136,5 +138,64 @@ describe('notethink.openViewer command', () => {
 
 		expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
 		expect(vscode.window.createWebviewPanel).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('panel serializer restore', () => {
+	type Serializer = { deserializeWebviewPanel: (panel: unknown, state: unknown) => Promise<void> };
+	const state = { docs: { a: { path: '/workspace/todo.md' } } };
+	let serializer: Serializer;
+	let provider_spy: jest.SpyInstance;
+	let panel: { dispose: jest.Mock };
+
+	beforeEach(() => {
+		jest.clearAllMocks();
+		activate(mockExtensionContext());
+		serializer = (vscode.window.registerWebviewPanelSerializer as jest.Mock).mock.calls[0][1] as Serializer;
+		provider_spy = jest.spyOn(NotethinkEditorProvider.prototype, 'myWebviewPanel').mockResolvedValue(undefined as never);
+		(vscode.workspace.openTextDocument as jest.Mock).mockImplementation(async (uri: unknown) => ({ uri }));
+		panel = { dispose: jest.fn() };
+		setWorkspaceRoots(['/workspace']);
+		// the mocked getWorkspaceFolder knows only the file scheme, as a real one knows only its own folder's scheme
+		(vscode.workspace.getWorkspaceFolder as jest.Mock).mockImplementation((uri: Uri) => (uri.scheme === 'file' ? { uri: Uri.file('/workspace'), name: 'workspace', index: 0 } : undefined));
+	});
+
+	afterEach(() => {
+		provider_spy.mockRestore();
+		(vscode.workspace.getWorkspaceFolder as jest.Mock).mockImplementation(() => undefined);
+		(vscode.workspace as unknown as { textDocuments: unknown }).textDocuments = undefined;
+		setWorkspaceRoots(undefined);
+	});
+
+	it('restores on the workspace copy of the file, passing over the git extension\'s HEAD copy of the same path', async () => {
+		const head_copy = { uri: Uri.parse('git:///workspace/todo.md') };
+		const own_copy = { uri: Uri.file('/workspace/todo.md') };
+		(vscode.workspace as unknown as { textDocuments: unknown }).textDocuments = [head_copy, own_copy];
+
+		await serializer.deserializeWebviewPanel(panel, state);
+
+		expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(own_copy.uri);
+		expect(provider_spy).toHaveBeenCalledTimes(1);
+		expect(panel.dispose).not.toHaveBeenCalled();
+	});
+
+	it('restores on the visible editor of the workspace copy when no document list entry matches', async () => {
+		(vscode.workspace as unknown as { textDocuments: unknown }).textDocuments = [{ uri: Uri.parse('git:///workspace/todo.md') }];
+		(vscode.window as unknown as { visibleTextEditors: unknown }).visibleTextEditors = [{ document: { uri: Uri.file('/workspace/todo.md') } }];
+
+		await serializer.deserializeWebviewPanel(panel, state);
+
+		expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(expect.objectContaining({ scheme: 'file', path: '/workspace/todo.md' }));
+		(vscode.window as unknown as { visibleTextEditors: unknown }).visibleTextEditors = [];
+	});
+
+	it('takes a document of any scheme where no folder is open', async () => {
+		setWorkspaceRoots(undefined);
+		const virtual_copy = { uri: Uri.parse('notegit://repo/workspace/todo.md') };
+		(vscode.workspace as unknown as { textDocuments: unknown }).textDocuments = [virtual_copy];
+
+		await serializer.deserializeWebviewPanel(panel, state);
+
+		expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(virtual_copy.uri);
 	});
 });

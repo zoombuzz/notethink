@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactElement } from "react";
 import * as l10n from "@vscode/l10n";
 import { COORDINATOR_SEND_MESSAGE_TYPE, vendorColour, vendorLabel, vendorMonogram } from "../../../lib/agentactivityops";
@@ -32,23 +32,44 @@ export default function CoordinatorPanel(props: CoordinatorPanelProps): ReactEle
     useAgentActivityDemand(props.post_message, false);
     const snapshot = useAgentActivity();
     const coordinators = useMemo(() => coordinatorsInScope(snapshot?.coordinators ?? [], props.loaded_files), [snapshot, props.loaded_files]);
+    // send forms are held above the rows, so a snapshot listing no coordinator cannot take an open form with it
+    const [drafts, setDrafts] = useState<Readonly<Record<string, SendDraft>>>({});
+    const changeDraft = useCallback((agent: string, change: Partial<SendDraft>): void => {
+        setDrafts(held => ({ ...held, [agent]: { ...(held[agent] ?? EMPTY_DRAFT), ...change } }));
+    }, []);
     if (coordinators.length === 0) { return null; }
     return (
         <section className={styles.panel} role="region" aria-label={l10n.t('Coordinators')} data-testid="coordinator-panel">
-            {coordinators.map(coordinator => <CoordinatorRow key={coordinator.agent} coordinator={coordinator} post_message={props.post_message} />)}
+            {coordinators.map(coordinator => <CoordinatorRow key={coordinator.agent} coordinator={coordinator} post_message={props.post_message} draft={drafts[coordinator.agent] ?? EMPTY_DRAFT} onDraftChange={changeDraft} />)}
         </section>
     );
 }
 
+/**
+ * One row's send form, held by the panel.
+ * - send_open: whether the form is open
+ * - text: the half-typed message
+ */
+interface SendDraft {
+    send_open: boolean;
+    text: string;
+}
+
+const EMPTY_DRAFT: SendDraft = { send_open: false, text: '' };
+
 interface RowProps {
     coordinator: ActivityCoordinator;
     post_message: ((message: Record<string, unknown>) => void) | undefined;
+    draft: SendDraft;
+    onDraftChange: (agent: string, change: Partial<SendDraft>) => void;
 }
 
 function CoordinatorRow(props: RowProps): ReactElement {
     const { coordinator, post_message } = props;
-    const [send_open, setSendOpen] = useState(false);
-    const [text, setText] = useState('');
+    const { send_open, text } = props.draft;
+    const { onDraftChange } = props;
+    const setSendOpen = (update: (open: boolean) => boolean): void => onDraftChange(coordinator.agent, { send_open: update(send_open) });
+    const setText = (next: string): void => onDraftChange(coordinator.agent, { text: next });
     // the vendor asked for, held until the coordinator reports it or the host refuses, and the pick awaiting its confirm
     const [pending_vendor, setPendingVendor] = useState<string | undefined>(undefined);
     const [confirm_vendor, setConfirmVendor] = useState<string | undefined>(undefined);

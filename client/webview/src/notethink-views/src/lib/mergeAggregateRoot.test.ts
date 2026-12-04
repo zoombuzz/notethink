@@ -5,6 +5,10 @@ import { convertMdastToNoteHierarchy } from './convertMdastToNoteHierarchy';
 import { findNoteBySeq, flattenAllNotes } from './noteops';
 import type { MdastNode, NoteProps } from '../types/NoteProps';
 
+// the shared setup stubs debug away; this file swaps in an enabled recording logger to read the group keys back
+const mock_debug_log = jest.fn();
+jest.mock('debug', () => () => Object.assign((...args: unknown[]) => mock_debug_log(...args), { enabled: true }));
+
 /**
  * Helper to create a minimal MDAST node with position info.
  */
@@ -161,6 +165,14 @@ describe('mergeAggregateRoot', () => {
         expect(s2.origin?.doc_id).toBe('id-b');
         expect(s3.headline_raw).toBe('### A2');
         expect(s3.origin?.doc_id).toBe('id-a');
+    });
+
+    it('debug logs the project group keys built, with the story count under each', () => {
+        mock_debug_log.mockClear();
+        const docA = simpleFile('id-a', 'a/todo.md', 'A', ['A1', 'A2']);
+        const docB = simpleFile('id-b', 'b/todo.md', 'B', ['B1']);
+        mergeAggregateRoot({ 'id-a': docA, 'id-b': docB }, '/repo/');
+        expect(mock_debug_log).toHaveBeenCalledWith('built %d stories in groups %s', 3, 'a=2,b=1');
     });
 
     it('equal-length files: clean round-robin across three projects in stable file order', () => {

@@ -2025,6 +2025,15 @@ describe('NotethinkEditorProvider', () => {
 			expect(selection.docPath).toBe('/workspace/new.md');
 		});
 
+		it('ignores the git extension\'s HEAD copy of a markdown path, which is not the workspace\'s own copy', async () => {
+			const head_copy = { ...mockTextDocument('# Old', '/workspace/new.md'), uri: Uri.parse('git:///workspace/new.md') };
+			panelHelper.postedMessages.length = 0;
+
+			await onActiveEditorCallback(mockTextEditor(head_copy));
+
+			expect(panelHelper.postedMessages.length).toBe(0);
+		});
+
 		it('ignores non-.md editors', async () => {
 			const jsonDoc = mockTextDocument('{}', '/workspace/test.json');
 			const jsonEditor = mockTextEditor(jsonDoc);
@@ -2082,6 +2091,18 @@ describe('NotethinkEditorProvider', () => {
 			expect(updates.length).toBe(1);
 			const doc_entries = Object.values(updates[0].partial.docs) as UpdateDocEntry[];
 			expect(doc_entries[0].text).toBe('# Updated Content');
+		});
+
+		it('ignores changes to the git extension\'s HEAD copy of the active path', async () => {
+			const head_copy = { ...mockTextDocument('# Old text', defaultDocPath), uri: Uri.parse(`git://${defaultDocPath}`) };
+
+			panelHelper.postedMessages.length = 0;
+
+			onChangeCallback({ document: head_copy });
+
+			await new Promise(resolve => setTimeout(resolve, 350));
+
+			expect(panelHelper.postedMessages.length).toBe(0);
 		});
 
 		it('ignores changes to non-active documents', async () => {
@@ -2170,6 +2191,23 @@ describe('NotethinkEditorProvider', () => {
 			const selectionMessages = getSelections(panelHelper.postedMessages);
 			expect(selectionMessages).toHaveLength(1);
 			expect(selectionMessages[0].selection.head).toBe(15);
+		});
+
+		it('ignores selection changes in the git extension\'s HEAD copy of the active path', () => {
+			const head_copy = { ...mockTextDocument('old', defaultDocPath), uri: Uri.parse(`git://${defaultDocPath}`) };
+			panelHelper.postedMessages.length = 0;
+
+			onSelectionCallback({
+				textEditor: {
+					document: head_copy,
+					selection: new Selection(new Position(0, 0), new Position(0, 0)),
+				},
+				selections: [new Selection(new Position(0, 0), new Position(0, 0))],
+			});
+
+			jest.advanceTimersByTime(150);
+
+			expect(panelHelper.postedMessages.length).toBe(0);
 		});
 
 		it('ignores selection changes for non-active documents', () => {

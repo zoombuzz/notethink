@@ -1,27 +1,22 @@
 # Prod-ready Results
-# Version: 0.4.70
-# Date: 2026-12-04T19:14:14Z
-# Tree: HEAD release 0.4.69 plus the working tree; batch paths package.json, client/extension/package.json, pnpm-lock.yaml, docstech/users/cleverlight/todo.md
-# Stories: upgrade-npm-packages-for-notethink-wave-1-minor-patch-2026-12-04 doing -> code-review
-# Ship verdict: Ready to ship: /push-prod will move "Upgrade NPM packages for notethink (wave 1 minor/patch 2026-12-04)" to done.md
+# Version: 0.4.71
+# Date: 2026-12-04T20:52:00Z
+# Tree: HEAD release 0.4.70 plus 11 changed paths (3 extension, 5 webview, package.json, one spec, todo.md)
+# Stories: review-the-gap-line-and-workspace-copy-changes-committed-with-0-4-70 doing -> code-review; make-the-build-target-line-easy-to-drag doing -> code-review; make-the-coordinator-send-spec-reliable-under-load doing -> code-review
+# Ship verdict: Ready to ship: /push-prod will move all three stories to done.md
 # ---
-Repository visibility | public | measured
-Story-state intake | 1 batch story at doing; other stories outside stories= not touched | fresh
-Story reconciliation | all tasks already ticked | fresh
-Overseer inbox | not run by this close, no review reached it | skipped
-Build | pass (pnpm run build, webpack 5.113.0) | fresh
-Lint | pass, 0 errors, 6 warnings | fresh
-Project guards | covered by lint and Jest | skipped
-Dependency audit | pass, no known vulnerabilities (high or critical) | fresh
-CODING_STANDARDS | clean for the batch paths | fresh
-Exposure | public: scan clean, story prose reworded | fresh
-Fleet fix check | not a fleet fix, dependency wave | fresh
-Jest | 4483/4483 passed (199 files) | fresh
-Playwright | 567/567 passed, 0 flaky | fresh (after installing the Chromium build Playwright 1.65.2 needs)
-Todo/Done | board format 0 findings | fresh
-Story-state advance | doing -> code-review, move rehearsed | fresh
-Version bump | 0.4.70 | fresh
+Build | ok | webpack compiled by the Playwright run | fresh
+Lint | ok | | reused (green at 2026-12-04T20:44:10Z)
+Project guards | not applicable | | skipped (none listed)
+Dependency audit | not run | | skipped (no change to dependencies)
+CODING_STANDARDS | ok | mechanical greps and inline pass clean | fresh
+Exposure | ok | public scan clean | fresh
+Overseer inbox | no overseer review | | skipped (inbox ABSENT)
+Jest | ok | 4493 passed, 0 failed, 199 files | reused (green at 2026-12-04T20:44:28Z)
+Playwright | ok | 568 passed | fresh
+Story-state advance | ok | 3 doing -> code-review, moves rehearsed | fresh
+Version bump | ok | 0.4.71 | batch bump
 # --- Fixed during review ---
-Exposure: reworded the story Background and task notes to drop internal tool, rule and run-directory references (public repo).
-# --- Open ---
 none
+# --- Open ---
+none; the known story-move-real-host flake did not occur in this run

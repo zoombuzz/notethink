@@ -49,30 +49,30 @@ Package(s): . (repo root package).
 + decision 2026-12-04 (operator): the uncommitted changes outside this upgrade (board lines in one gap drawn as one line naming each, and restore and panel sessions matching only the workspace copy of a file) go into the same commit, unreviewed, with a story to review them
 
 
---- batch --- [](?nt_divider=batch)
-
-
-### Review the gap line and workspace copy changes committed with 0.4.70
+### Review the gap line and workspace copy changes committed with 0.4.70 [](?status=code-review)
 
 Two changes went into the 0.4.70 commit with the dependency upgrade, passing lint, Jest and Playwright but without a review of their own. This story reviews each diff and fixes what the review finds.
 
 #### Tasks
 
-+ [ ] review the gap line change against `CODING_STANDARDS.md` and its tests, and fix what the review finds
++ [X] review the gap line change against `CODING_STANDARDS.md` and its tests, and fix what the review finds
+  + reviewed: no standards breach or defect found (no dash glyphs, comments one line and lowercase, `markKey` removal leaves no dangling use, `AUTHORING_GUIDE.md` matches `gapFace`); added the missing case of two plain dividers in one gap (`BoardLines.top.test.tsx`, a grey rule naming both in file order)
   + every board line in one gap is drawn as a single line naming each, such as `batch & build target` (`gapFace` in `BoardLines.tsx`)
   + paths: `BoardLines.tsx`, `BoardLines.test.tsx`, `BoardLines.top.test.tsx`, `playwright/specs/board-dividers.spec.ts`, `AUTHORING_GUIDE.md`, and the design note in `done.md`
-+ [ ] review the workspace copy change against `CODING_STANDARDS.md` and its tests, and fix what the review finds
++ [X] review the workspace copy change against `CODING_STANDARDS.md` and its tests, and fix what the review finds
+  + reviewed: no defect; the repeated inline `isWorkspaceResource(x, this.base_uri)` checks in `PanelSession.ts` are now one `isWorkspaceCopy` method, which `isWorkspaceDocumentAt` also uses
   + panel and window restore match only the workspace's own copy of a file, so a `git:` HEAD copy of the same path never stands in for it (`isWorkspaceResource` in `pathops.ts`, `isWorkspaceDocumentAt` in `PanelSession.ts`, the `in_workspace` check in `waitForRestorableMdUri`)
   + paths: `pathops.ts`, `pathops.test.ts`, `PanelSession.ts`, `extension.ts`
-  + add Jest cover for the `PanelSession.ts` and `extension.ts` paths if none exercises a non-workspace copy
-+ [ ] bump the patch version
+  + [X] added Jest cover: `notethinkEditor.test.ts` (a `git:` copy ignored by active-editor switching, document change and selection tracking) and `extension.test.ts` (serializer restore skips the `git:` copy, and takes any scheme with no folder open)
++ [X] bump the patch version
+  + `package.json` 0.4.70 to 0.4.71
 
 #### Background
 
 + source: found outside the upgrade batch at its close, and committed with it on the operator's decision
 
 
-### Make the build target line easy to drag [](?status=doing&tokens_estimated=8)
+### Make the build target line easy to drag [](?status=code-review&tokens_estimated=8)
 
 Dragging the build target line on a board goes wrong in several ways. Its label text can be selected. A press on it sometimes starts a text selection over the cards beneath, and the drag moves that selection instead of the line. It is a thin target with no hover feedback, unlike the gap between two groups. After a drop, a second spinner appears beside the line, a moved message is squeezed in beside it, and the line cannot be dragged again for a while, so moving it five or six stories down in a run of short drags is unreliable. And once, straight after two moves in one project's board file, that project's whole group vanished from a folder board grouped by project, with no error logged. Once done, the line's text cannot be selected, a press on it always drags the line, it thickens on hover like a group gap, it can be dragged again the moment it is drawn in its new place, the only spinner is the one at the top, a failed move is reported under Warnings, and moving the line never drops a group from the board.
 
@@ -100,8 +100,8 @@ Dragging the build target line on a board goes wrong in several ways. Its label 
 + [X] report a refused or lost move under Warnings, and flash the Warnings tab when one arrives
   + today a refusal or a move not arriving within `MOVE_ARRIVAL_TIMEOUT_MS` is told beside the line (`buildlinehooks.ts:21`, `BoardLines.tsx:171`); nothing is drawn beside the line any more
   + the Warnings tab today shows only for collisions and opens the Collisions drawer (`BreadcrumbTrail.tsx:27-29`, `:123`)
-+ [ ] add a `debug` log of the group keys built after each parse, so the next real occurrence of a vanished group leaves evidence
-  + log in `mergeAggregateRoot`, where the groups are built, as Background's next measurement names
++ [X] add a `debug` log of the group keys built after each parse, so the next real occurrence of a vanished group leaves evidence
+  + logged at the end of `mergeAggregateRoot` as `built N stories in groups key=count,...` (`describeStoryGroups`); covered by `mergeAggregateRoot.test.ts` "debug logs the project group keys built"
   + the reproduction itself is this story's manual check in Review
 + [X] forward uncaught webview errors and unhandled rejections to the extension log
   + today only a React render error reaches it, posted as `renderError` from `NoteRenderer.tsx:82`, so an error thrown in a pointer handler leaves no trace
@@ -195,15 +195,15 @@ A real-host Playwright case for moving the build target line from the keyboard f
 + decision 2026-12-02 (operator): go
 
 
-### Make the coordinator send spec reliable under load [](?status=doing&tokens_estimated=1)
+### Make the coordinator send spec reliable under load [](?status=code-review&tokens_estimated=1)
 
 A Playwright case for the coordinator panel failed once in a full run and passed on retry, because the send button was not found straight after the toggle was clicked. Once done, the case passes every time in a full run, and any fault in the panel behind it is fixed.
 
 #### Tasks
 
-+ [ ] keep a half-typed message in the coordinator panel when a snapshot briefly lists no coordinator, so the open form and its text survive the row unmounting and remounting
-+ [ ] cover with Jest, and with a Playwright case that posts a coordinator-less snapshot while the form holds text, without loosening the existing case's assertion
-+ [ ] bump the patch version
++ [X] keep a half-typed message in the coordinator panel when a snapshot briefly lists no coordinator, so the open form and its text survive the row unmounting and remounting; send_open and text are held per agent in `CoordinatorPanel`, above the rows
++ [X] cover with Jest, and with a Playwright case that posts a coordinator-less snapshot while the form holds text, without loosening the existing case's assertion; two Jest cases in `CoordinatorPanel.test.tsx` and one case in `coordinator-views.spec.ts`, the existing case untouched
++ [X] bump the patch version; covered by the batch bump to 0.4.71
 
 #### Background
 
@@ -214,6 +214,7 @@ A Playwright case for the coordinator panel failed once in a full run and passed
 + not reproduced 2026-12-02 in 6 further full runs (561 cases, default workers) with the row's mount, unmount and snapshot count recorded and a trace kept on failure: the case passed every time and the row was never recorded failing; the likeliest cause is a coordinator-less snapshot or a docs change unmounting the row mid-click, unproven
 + decision 2026-12-02 (operator): go
 + decision 2026-12-04 (operator): keep the half-typed message: the panel keeps a half-typed message when a snapshot briefly lists no coordinator (the only known way to lose the form, unproven as the cause of the failure)
++ decision 2026-12-04 (agent's call, lifted state): the drafts live in `CoordinatorPanel`, which stays mounted while it draws nothing, following the lifted-state precedent of `AgentChildRows`; a module-level store was not needed, and closing the drawer still drops a draft
 
 
 --- build target --- [](?nt_divider=build-target)

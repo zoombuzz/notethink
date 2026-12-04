@@ -136,6 +136,18 @@ describe('the build target and ready to push lines in one gap', () => {
     });
 });
 
+describe('two plain dividers in one gap', () => {
+    it('are drawn as one grey rule naming both in file order, led by the first', () => {
+        render(<BoardLines kinds={[divider('first'), divider('second')]} />);
+        expect(screen.getAllByRole('separator')).toHaveLength(1);
+        const rule = screen.getByTestId('board-divider');
+        expect(rule).toHaveTextContent(/^first & second$/);
+        expect(rule).toHaveAttribute('data-board-divider', 'label');
+        expect(rule).toHaveAttribute('data-board-joined', 'label');
+        expect(rule.className).not.toContain('highlight');
+    });
+});
+
 describe('the batch line', () => {
     it('is drawn in the highlight colour in its own stroke, is not a drag handle and says what it marks', () => {
         render(<BoardLines kinds={[divider('batch', { batch: true, style: 'dashed' })]} />);

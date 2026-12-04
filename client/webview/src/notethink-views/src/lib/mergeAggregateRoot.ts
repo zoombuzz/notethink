@@ -766,6 +766,20 @@ function fileContribution(
 }
 
 /**
+ * The project group keys a merge produced with the story count under each, as `key=count` joined by
+ * commas in first-seen order, so a debug log shows which project groups a board was built with. A
+ * story with no project name (a file outside any project folder) counts under `(none)`.
+ */
+function describeStoryGroups(stories: NoteProps[]): string {
+    const counts = new Map<string, number>();
+    for (const story of stories) {
+        const key = projectNameFromRelativePath(story.origin?.relative_path) || '(none)';
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return [...counts.entries()].map(([key, count]) => `${key}=${count}`).join(',');
+}
+
+/**
  * Build the merged synthetic root from a set of documents.
  *
  * Walks each doc's H1 (or document root if no H1) and collects depth-3 headings as stories.
@@ -822,6 +836,7 @@ export function mergeAggregateRoot(
     // retain by every doc id passed in, not just parsed ones: an undefined-valued key (awaiting parse) must not be evicted
     cache?.retain(new Set(Object.keys(docs)));
     conversion_probe.story_count = synthetic_root.child_notes!.length;
+    if (debug.enabled) { debug('built %d stories in groups %s', synthetic_root.child_notes!.length, describeStoryGroups(synthetic_root.child_notes!)); }
     return { root: synthetic_root, all_notes };
 }
 

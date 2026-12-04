@@ -203,6 +203,30 @@ describe('the coordinator panel', () => {
             expect(screen.getByTestId('coordinator-send-text')).toHaveValue('');
         });
 
+        it('keeps the open form and its half-typed text when a snapshot briefly lists no coordinator', () => {
+            render(<CoordinatorPanel loaded_files={LOADED} post_message={jest.fn()} />);
+            seed([coordinator()]);
+            fireEvent.click(screen.getByTestId('coordinator-send-toggle'));
+            fireEvent.change(screen.getByTestId('coordinator-send-text'), { target: { value: 'half typed' } });
+            seed([]);
+            expect(screen.queryByTestId('coordinator-row')).toBeNull();
+            seed([coordinator()]);
+            expect(screen.getByTestId('coordinator-send-form')).toBeInTheDocument();
+            expect(screen.getByTestId('coordinator-send-text')).toHaveValue('half typed');
+        });
+
+        it('keeps each agent\'s draft apart', () => {
+            render(<CoordinatorPanel loaded_files={LOADED} post_message={jest.fn()} />);
+            seed([coordinator(), coordinator({ agent: 'coord-other', root_relative: 'other' })]);
+            const toggles = screen.getAllByTestId('coordinator-send-toggle');
+            fireEvent.click(toggles[1]);
+            fireEvent.change(screen.getByTestId('coordinator-send-text'), { target: { value: 'for other' } });
+            seed([]);
+            seed([coordinator(), coordinator({ agent: 'coord-other', root_relative: 'other' })]);
+            expect(screen.getAllByTestId('coordinator-send-form')).toHaveLength(1);
+            expect(within(screen.getAllByTestId('coordinator-row')[1]).getByTestId('coordinator-send-text')).toHaveValue('for other');
+        });
+
         it('shows an answer under the agent it was for only', () => {
             render(<CoordinatorPanel loaded_files={LOADED} post_message={jest.fn()} />);
             seed([coordinator(), coordinator({ agent: 'coord-other', root_relative: 'other' })]);

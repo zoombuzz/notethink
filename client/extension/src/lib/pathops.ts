@@ -56,6 +56,17 @@ export function isPathWithin(
 }
 
 /**
+ * The POSIX path of `target_path` relative to the first root containing it, or undefined when no root
+ * contains it or it is the root itself.
+ */
+export function relativePathUnderRoots(target_path: string, root_paths: string[]): string | undefined {
+    const root = root_paths.find(candidate => isPathWithin(target_path, [candidate]));
+    if (!root) { return undefined; }
+    const relative = path.posix.relative(path.posix.resolve(root), path.posix.resolve(target_path));
+    return relative === '' ? undefined : relative;
+}
+
+/**
  * Live-workspace wrapper over the pure, testable isPathWithin. Roots use uri.path (POSIX,
  * scheme-agnostic) to match the uri.path targets callers pass; fsPath would be lossy on
  * non-file schemes and OS-separator-bound on Windows.

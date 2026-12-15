@@ -780,6 +780,21 @@ function describeStoryGroups(stories: NoteProps[]): string {
 }
 
 /**
+ * Describes a board that built a group with no project, for the host's log: the story count under each
+ * group key and the workspace paths of the docs that carry no relative path, the cause the evidence
+ * so far points at. Undefined when every story belongs to a project, and when every doc has its relative
+ * path, since a story with no project then sits legitimately in a root-level file.
+ */
+export function describeBoardWithoutProject(stories: NoteProps[], docs: { [key: string]: AggregatedDocInput | undefined }): string | undefined {
+    if (!stories.some(story => !projectNameFromRelativePath(story.origin?.relative_path))) { return undefined; }
+    const paths_without_relative = Object.values(docs)
+        .filter((doc): doc is AggregatedDocInput => doc !== undefined && !doc.relative_path)
+        .map(doc => doc.path);
+    if (paths_without_relative.length === 0) { return undefined; }
+    return `built ${stories.length} stories in groups ${describeStoryGroups(stories)}; docs with no relative_path: ${paths_without_relative.join(', ')}`;
+}
+
+/**
  * Build the merged synthetic root from a set of documents.
  *
  * Walks each doc's H1 (or document root if no H1) and collects depth-3 headings as stories.

@@ -277,6 +277,45 @@ describe('useVscodeMessages update coalescing', () => {
         expect(harness.result.current.docs?.['doc-a']?.content).toBe(wire_content);
     });
 
+    it.each([['merge', 'merge' as const], ['replace', undefined]])('keeps a held doc\'s relative_path when a newer send has none (%s strategy)', async (_name, merge_strategy) => {
+        const harness = renderMessageQueue();
+
+        postToWebview({
+            type: 'update',
+            merge_strategy,
+            partial: { docs: { 'doc-a': { id: 'doc-a', path: '/workspace/proj/todo.md', relative_path: 'proj/todo.md', hash_sha256: 'h1' } } },
+        });
+        await flushMessageFrame();
+        postToWebview({
+            type: 'update',
+            merge_strategy,
+            partial: { docs: { 'doc-a': { id: 'doc-a', path: '/workspace/proj/todo.md', hash_sha256: 'h2' } } },
+        });
+        await flushMessageFrame();
+
+        expect(harness.result.current.docs?.['doc-a']?.hash_sha256).toBe('h2');
+        expect(harness.result.current.docs?.['doc-a']?.relative_path).toBe('proj/todo.md');
+    });
+
+    it('takes a new relative_path over the held one', async () => {
+        const harness = renderMessageQueue();
+
+        postToWebview({
+            type: 'update',
+            merge_strategy: 'merge',
+            partial: { docs: { 'doc-a': { id: 'doc-a', path: '/workspace/proj/todo.md', relative_path: 'proj/todo.md', hash_sha256: 'h1' } } },
+        });
+        await flushMessageFrame();
+        postToWebview({
+            type: 'update',
+            merge_strategy: 'merge',
+            partial: { docs: { 'doc-a': { id: 'doc-a', path: '/workspace/proj/todo.md', relative_path: 'other/todo.md', hash_sha256: 'h2' } } },
+        });
+        await flushMessageFrame();
+
+        expect(harness.result.current.docs?.['doc-a']?.relative_path).toBe('other/todo.md');
+    });
+
     // the sentinel rides the same queue as the docs, so the spinner never drops a frame before the board fills
     it('clears the discovery sentinel in the commit that lands its docs, not before', async () => {
         const harness = renderMessageQueue();

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { GenericView } from "../../notethink-views/src/components";
-import { mergeAggregateRoot, FolderMergeCache, FOLDER_VIEW_STATE_ID, type AggregatedDocInput } from "../../notethink-views/src/lib/mergeAggregateRoot";
+import { mergeAggregateRoot, describeBoardWithoutProject, FolderMergeCache, FOLDER_VIEW_STATE_ID, type AggregatedDocInput } from "../../notethink-views/src/lib/mergeAggregateRoot";
 import { INTEGRATION_MODE_FOLDER } from "../../notethink-views/src/types/IntegrationMode";
 import { DEFAULT_INCLUDE_FILTER, DEFAULT_EXCLUDE_FILTER, DEFAULT_MAX_NOTES_PER_FILE } from "../../constants";
 import { buildViewDisplayOptions } from "../../lib/composerops";
@@ -57,7 +57,7 @@ export default function FolderTreeComposer({ docs, integration_path, props }: { 
         ?? DEFAULT_MAX_NOTES_PER_FILE;
     const workspace_projects = props.workspace_projects;
     const workspace_projects_key = workspace_projects ? workspace_projects.join('|') : '';
-    const { merged_root, all_notes } = useMemo(() => {
+    const { merged_root, all_notes, group_without_project } = useMemo(() => {
         const input: { [key: string]: AggregatedDocInput | undefined } = {};
         for (const [id, d] of Object.entries(docs)) {
             if (d.text !== undefined) {
@@ -77,8 +77,15 @@ export default function FolderTreeComposer({ docs, integration_path, props }: { 
             }
         }
         const { root, all_notes } = mergeAggregateRoot(input, integration_path, maxNotesPerFile, workspace_projects, merge_cache.current);
-        return { merged_root: root, all_notes };
+        return { merged_root: root, all_notes, group_without_project: describeBoardWithoutProject(root.child_notes ?? [], input) };
     }, [merge_key, integration_path, maxNotesPerFile, workspace_projects_key]);
+    // a board that built a group with no project goes to the host log, once per distinct description
+    const last_reported_group = useRef<string | undefined>(undefined);
+    useEffect(() => {
+        if (!group_without_project || group_without_project === last_reported_group.current) { return; }
+        last_reported_group.current = group_without_project;
+        props.postMessage?.({ type: 'webviewLog', source: 'FolderTreeComposer', message: group_without_project });
+    }, [group_without_project]);
     // sheds a doc's content once digested; an effect, so StrictMode's double-invoke can't drop content still needed
     useEffect(() => {
         for (const [id, d] of Object.entries(docs)) {

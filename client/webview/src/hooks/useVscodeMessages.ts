@@ -154,12 +154,28 @@ function docSupersedes(existing: Doc | undefined, doc: Doc): boolean {
 }
 
 /**
+ * Returns the incoming docs with any missing `relative_path` filled from the doc held under the same
+ * id, so one send without it cannot move a project's stories into the Untagged group. Returns the
+ * same map when nothing needs filling.
+ */
+function keepKnownRelativePaths(current_docs: HashMapOf<Doc>, incoming_docs: HashMapOf<Doc>): HashMapOf<Doc> {
+    let filled: HashMapOf<Doc> | undefined;
+    for (const [id, doc] of Object.entries(incoming_docs)) {
+        const known = current_docs[id]?.relative_path;
+        if (doc.relative_path || !known) { continue; }
+        filled = filled ?? { ...incoming_docs };
+        filled[id] = { ...doc, relative_path: known };
+    }
+    return filled ?? incoming_docs;
+}
+
+/**
  * Merges an incoming update into the doc map, returning the same reference when no hash changed.
  * `merge_strategy: 'merge'` upserts (folder-mode incremental); anything else replaces the whole map.
  */
 function mergeUpdatedDocs(current: { docs?: HashMapOf<Doc> }, message: WireMessage): { docs?: HashMapOf<Doc> } {
-    const incoming_docs = (message.partial as { docs?: HashMapOf<Doc> }).docs || {};
     const current_docs = current.docs || {};
+    const incoming_docs = keepKnownRelativePaths(current_docs, (message.partial as { docs?: HashMapOf<Doc> }).docs || {});
     const merge_strategy = message.merge_strategy as string | undefined;
     if (merge_strategy === 'merge') {
         let has_changes = false;

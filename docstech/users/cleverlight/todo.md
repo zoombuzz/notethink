@@ -112,6 +112,19 @@ Dragging the build target line on a board goes wrong in several ways. Its label 
   + Playwright, `board-lines.spec.ts`: hover thickens the movable line in columns and rows; the only spinner during a move is the top one; a refused move flashes the Warnings tab and lists the failure
   + Playwright, `board-lines.spec.ts`: rewrite the cases that assert the spinner beside the line, the moved message and the refusal told beside the line (`:642`, `:742`)
 + [X] bump the patch version
++ [X] give every folder doc its workspace-relative path even when `asRelativePath` returns an absolute one
+  + `buildDocFromUriAndText` (`PanelSession.ts:220`) is the only place `relative_path` is set, and it leaves it undefined whenever `asRelativePath` returns an absolute path
+  + when the doc's path sits under the workspace folder's path, derive the relative path from the folder itself
++ [X] log a warning to the NoteThink log whenever that fallback is taken, naming the URI's scheme, authority and path and the workspace folder's, so the route that produced it identifies itself next time
++ [X] never let an update replace a folder doc's known `relative_path` with an empty one
+  + in the host's folder doc map (`PanelSession.ts:321`, `sendDoc`) and in the webview's doc merge, so one bad send cannot move a project into Untagged
++ [X] send a board merge that builds a group with no project to the host log, as render errors already go
+  + the group keys `debug` line from `mergeAggregateRoot` writes only to the webview's DevTools console, so it left no evidence of either occurrence
++ [X] cover with Jest
+  + a doc whose URI `asRelativePath` does not place in the workspace still gets its relative path and logs the warning
+  + an update with no `relative_path` keeps the doc's known one, on the host and in the webview
+  + a doc outside the workspace folder still gets no relative path
++ [X] bump the patch version
 
 #### Review
 
@@ -119,7 +132,9 @@ Dragging the build target line on a board goes wrong in several ways. Its label 
 + acceptance: the line can be dragged again as soon as it is drawn in its new place, and six drags in a row move it six stories
 + acceptance: no spinner or message is drawn beside the line at any point in a move
 + acceptance: after any number of moves, every group the board showed before is still drawn
++ acceptance: a project's stories never fall into Untagged while their file is open in a text editor and an agent writes it
 + manual: drag the build target line five or six stories down on a large folder board grouped by project while other board files are changing on disk
++ manual: in an SSH remote window, with NoteThink running in the web worker extension host, keep one project's board file open in a text editor while an agent writes it, and check its group stays named on a board grouped by project
 
 #### Background
 
@@ -159,6 +174,13 @@ Dragging the build target line on a board goes wrong in several ways. Its label 
   + a stuck optimistic projection: `useProjectedNotes.ts` clears it within 1.5s, and the group stayed gone
   + a slow or failed parse: `mergeAggregateRoot.ts:755` keeps a file's last stories until a new parse lands
   + a hidden group setting: the group was set to shown
++ evidence 2026-12-11 and 2026-12-15: the group recurred twice, and its stories had not vanished but moved into the Untagged group, drawn without project pills
+  + both times the project's board file was open in a text editor while an agent wrote it, in an SSH remote window with NoteThink running in the web worker extension host
+  + both times the build already carried the `git:` copy filter, so that filter does not cover this route
++ cause, measured 2026-12-15: the Files drawer listed that project's file by its absolute path and every other file by its relative path, and the webview's persisted doc for it had no `relative_path`, so the host sent the doc without one
++ not yet known: why `asRelativePath` returned an absolute path for that doc; the editor's stored URI had the same scheme and authority as the workspace folder, so the warning task above is there to name the route
++ decision 2026-12-15 (agent's call, within the relative path fallback): the fallback derives a relative path only from a workspace folder with the doc's own scheme, so a `git:` copy or another provider's document still gets none; the authority may differ, because a differing authority is one candidate for why `asRelativePath` declined, and the warning names both
++ decision 2026-12-15 (agent's call, within the existing message channel): the board's no-project group report rides one new `webviewLog` message, logged as a warning under the sender's source, rather than overloading `renderError`; it is sent once per distinct description and names the docs that carry no relative path
 
 
 ### Make merge-main refuse a working tree with uncommitted changes [](?status=code-review)

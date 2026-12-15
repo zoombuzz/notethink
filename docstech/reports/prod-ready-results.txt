@@ -1,22 +1,19 @@
 # Prod-ready Results
-# Version: 0.4.71
-# Date: 2026-12-04T20:52:00Z
-# Tree: HEAD release 0.4.70 plus 11 changed paths (3 extension, 5 webview, package.json, one spec, todo.md)
-# Stories: review-the-gap-line-and-workspace-copy-changes-committed-with-0-4-70 doing -> code-review; make-the-build-target-line-easy-to-drag doing -> code-review; make-the-coordinator-send-spec-reliable-under-load doing -> code-review
-# Ship verdict: Ready to ship: /push-prod will move all three stories to done.md
+# Version: 0.4.72
+# Date: 2026-12-15T13:35:00Z
+# Tree: staging working tree over release 0.4.71, 13 changed paths
+# Stories: make-the-build-target-line-easy-to-drag doing -> code-review
+# Ship verdict: Ready to ship: /push-prod will move "Make the build target line easy to drag" to done.md
 # ---
-Build | ok | webpack compiled by the Playwright run | fresh
-Lint | ok | | reused (green at 2026-12-04T20:44:10Z)
-Project guards | not applicable | | skipped (none listed)
-Dependency audit | not run | | skipped (no change to dependencies)
-CODING_STANDARDS | ok | mechanical greps and inline pass clean | fresh
-Exposure | ok | public scan clean | fresh
-Overseer inbox | no overseer review | | skipped (inbox ABSENT)
-Jest | ok | 4493 passed, 0 failed, 199 files | reused (green at 2026-12-04T20:44:28Z)
-Playwright | ok | 568 passed | fresh
-Story-state advance | ok | 3 doing -> code-review, moves rehearsed | fresh
-Version bump | ok | 0.4.71 | batch bump
+Lint | pass | clean | fresh
+Dependency audit | not run | no change to dependencies | skipped (diff touches no dependency)
+CODING_STANDARDS | pass | mechanical greps and inline pass clean | fresh
+Exposure | pass | public scan clean | fresh
+Jest | pass | 4507 passed, 0 failed | fresh
+Playwright | pass | 568 passed | fresh
+Story-state advance | doing -> code-review | move rehearsed, exit 0 | fresh
+Version bump | 0.4.72 | | fresh
 # --- Fixed during review ---
-none
+Logging: describeBoardWithoutProject now reports only when a doc lacks its relative path, so a root-level board file cannot spam the host log; Jest case added.
 # --- Open ---
-none; the known story-move-real-host flake did not occur in this run
+none

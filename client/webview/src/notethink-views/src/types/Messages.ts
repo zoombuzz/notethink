@@ -258,6 +258,13 @@ export interface RenderErrorMessage {
     stack: string;
 }
 
+/** Webview -> extension: a diagnostic the webview wants in the host's log, since its own console is not kept. */
+export interface WebviewLogMessage {
+    type: 'webviewLog';
+    source: string;
+    message: string;
+}
+
 export type WebviewToExtensionMessage =
     | RequestInitialStateMessage
     | SetIntegrationMessage
@@ -279,7 +286,8 @@ export type WebviewToExtensionMessage =
     | AudioChunkMessage
     | AudioCaptureStatusMessage
     | AudioFrameCheckMessage
-    | RenderErrorMessage;
+    | RenderErrorMessage
+    | WebviewLogMessage;
 
 // extension -> Webview messages
 

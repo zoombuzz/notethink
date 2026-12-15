@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { isPathWithin, isWorkspaceResource } from './pathops';
+import { isPathWithin, isWorkspaceResource, relativePathUnderRoots } from './pathops';
 
 describe('pathops', () => {
 	describe('isPathWithin()', () => {
@@ -74,4 +74,17 @@ describe('pathops', () => {
 			expect(isWorkspaceResource(vscode.Uri.parse('vscode-remote://ssh-remote+other/ws/oma/todo.md'), remote_base)).toBe(false);
 		});
 	});
+
+    describe('relativePathUnderRoots', () => {
+        it('returns the path under the root that contains the target', () => {
+            expect(relativePathUnderRoots('/ws/proj/todo.md', ['/other', '/ws'])).toBe('proj/todo.md');
+        });
+
+        it('returns undefined for a target outside every root, a sibling-prefix root, or the root itself', () => {
+            expect(relativePathUnderRoots('/elsewhere/todo.md', ['/ws'])).toBeUndefined();
+            expect(relativePathUnderRoots('/ws-evil/todo.md', ['/ws'])).toBeUndefined();
+            expect(relativePathUnderRoots('/ws', ['/ws'])).toBeUndefined();
+            expect(relativePathUnderRoots('/ws/todo.md', [])).toBeUndefined();
+        });
+    });
 });

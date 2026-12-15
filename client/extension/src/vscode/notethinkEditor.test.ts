@@ -330,6 +330,62 @@ describe('NotethinkEditorProvider', () => {
 		});
 	});
 
+	describe('relative_path fallback when asRelativePath returns an absolute path', () => {
+		const workspaceRoot = '/mnt/secure/home/dev/git/github.com/in_development';
+
+		function restoreMocks(): void {
+			(vscode.workspace as unknown as WorkspaceMutable).workspaceFolders = undefined;
+			(vscode.workspace.getWorkspaceFolder as jest.Mock).mockReturnValue(undefined);
+			(vscode.workspace.asRelativePath as jest.Mock).mockImplementation((pathOrUri: unknown) => {
+				const u = pathOrUri as { path?: string; toString?: () => string } | string | undefined;
+				return typeof u === 'string' ? u : u?.path || u?.toString?.() || '';
+			});
+		}
+
+		async function firstSentDoc(doc_path: string): Promise<UpdateDocEntry> {
+			(vscode.workspace.asRelativePath as jest.Mock).mockReturnValue(doc_path);
+			const doc = mockTextDocument('# Todo', doc_path);
+			(vscode.window as unknown as WindowMutable).visibleTextEditors = [mockTextEditor(doc)];
+			const newProvider = new NotethinkEditorProvider(mockExtensionContext());
+			const newPanel = createMockWebviewPanel();
+			await (newProvider as unknown as { myWebviewPanel: (panel: unknown, doc: unknown) => Promise<void> }).myWebviewPanel(newPanel.panel, doc);
+			await newPanel.simulateMessage({ type: 'requestInitialState' });
+			return Object.values(getUpdates(newPanel.postedMessages)[0].partial.docs)[0] as UpdateDocEntry;
+		}
+
+		afterEach(restoreMocks);
+
+		it('derives the relative path from the workspace folder and logs a warning naming the URI and the folder', async () => {
+			const folder = { uri: Uri.file(workspaceRoot), name: 'in_development', index: 0 };
+			(vscode.workspace as unknown as WorkspaceMutable).workspaceFolders = [folder];
+			(vscode.workspace.getWorkspaceFolder as jest.Mock).mockReturnValue(folder);
+			const logSpy = jest.spyOn(require('../lib/errorops'), 'writeToLogAtLevel');
+
+			const entry = await firstSentDoc(workspaceRoot + '/cobalt/docs/todo.md');
+
+			expect(entry.relative_path).toBe('cobalt/docs/todo.md');
+			const warning = logSpy.mock.calls.find(call => call[0] === 'warn' && call[1] === 'workspaceRelativePath');
+			expect(warning).toBeDefined();
+			expect(warning?.[3]).toEqual({
+				uri: { scheme: 'file', authority: '', path: workspaceRoot + '/cobalt/docs/todo.md' },
+				folder: { scheme: 'file', authority: '', path: workspaceRoot },
+			});
+			logSpy.mockRestore();
+		});
+
+		it('gives a doc outside every workspace folder no relative path and logs no warning', async () => {
+			const folder = { uri: Uri.file(workspaceRoot), name: 'in_development', index: 0 };
+			(vscode.workspace as unknown as WorkspaceMutable).workspaceFolders = [folder];
+			const logSpy = jest.spyOn(require('../lib/errorops'), 'writeToLogAtLevel');
+
+			const entry = await firstSentDoc('/other/location/file.md');
+
+			expect(entry.relative_path).toBeUndefined();
+			expect(logSpy.mock.calls.some(call => call[1] === 'workspaceRelativePath')).toBe(false);
+			logSpy.mockRestore();
+		});
+	});
+
 	// ---- editText -----------------------------------------------------------
 
 	describe('editText message', () => {
@@ -1109,6 +1165,34 @@ describe('NotethinkEditorProvider', () => {
 			expect(update).toBeDefined();
 			expect(update.aggregate_total_discovered).toBe(3);
 			expect(update.aggregate_truncated).toBe(false);
+		});
+
+		it('keeps a folder doc\'s known relative_path when a later build of it has none', async () => {
+			const file_path = '/workspace/notes/known.md';
+			(vscode.workspace.openTextDocument as jest.Mock).mockResolvedValue(mockTextDocument('# first', file_path));
+			(vscode.workspace.findFiles as jest.Mock).mockResolvedValue([Uri.file(file_path)]);
+			const as_relative = vscode.workspace.asRelativePath as jest.Mock;
+			as_relative.mockReturnValue('notes/known.md');
+
+			await panelHelper.simulateMessage({ type: 'setIntegration', mode: 'folder', path: '/workspace/notes' });
+			while (getUpdates(panelHelper.postedMessages).length < 2) {
+				await new Promise(resolve => setImmediate(resolve));
+			}
+
+			// the next build gets an absolute path back and no workspace folder places it
+			as_relative.mockReturnValue(file_path);
+			const folder_watcher = (vscode.workspace.createFileSystemWatcher as jest.Mock).mock.results.slice(-1)[0].value;
+			(vscode.workspace.fs.readFile as jest.Mock).mockResolvedValue(new TextEncoder().encode('# second'));
+			panelHelper.postedMessages.length = 0;
+			await folder_watcher.onDidChange.mock.calls[0][0](Uri.file(file_path));
+
+			const entries = getUpdates(panelHelper.postedMessages).flatMap(u => Object.values(u.partial.docs) as UpdateDocEntry[]);
+			expect(entries.length).toBeGreaterThan(0);
+			expect(entries.every(entry => entry.text === '# second' && entry.relative_path === 'notes/known.md')).toBe(true);
+			as_relative.mockImplementation((pathOrUri: unknown) => {
+				const u = pathOrUri as { path?: string } | string | undefined;
+				return typeof u === 'string' ? u : u?.path || '';
+			});
 		});
 
 		it('switching to current_file tears down the folder integration and re-sends the active doc as a replace', async () => {
@@ -1976,6 +2060,15 @@ describe('NotethinkEditorProvider', () => {
 			const html = panelHelper.panel.webview.html as string;
 			expect(html).toMatch(/window\.onerror = function[\s\S]*?postMessage\(\{ type: 'renderError', message: String\(msg\)/);
 			expect(html).toMatch(/window\.onunhandledrejection = function[\s\S]*?postMessage\(\{ type: 'renderError', message: String\(reason\)/);
+		});
+
+		it('logs a webviewLog diagnostic from the page as a warning under its own source', async () => {
+			const logSpy = jest.spyOn(require('../lib/errorops'), 'writeToLogAtLevel');
+
+			await panelHelper.simulateMessage({ type: 'webviewLog', source: 'FolderTreeComposer', message: 'built 1 stories in groups (none)=1' });
+
+			expect(logSpy).toHaveBeenCalledWith('warn', 'FolderTreeComposer', 'built 1 stories in groups (none)=1');
+			logSpy.mockRestore();
 		});
 
 		it('logs a renderError message from the page, error or rejection, with its stack', async () => {

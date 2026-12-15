@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { mergeAggregateRoot, anyViewInFolderMode, conversionProbe, firstIntegrationPath, flattenSingleFileStories, resetConversionProbe, stampSingleFileStableIds, FolderMergeCache, FOLDER_VIEW_STATE_ID, SEQ_FILE_SLOT_COUNT, SEQ_STORY_STRIDE, type AggregatedDocInput } from './mergeAggregateRoot';
+import { mergeAggregateRoot, describeBoardWithoutProject, anyViewInFolderMode, conversionProbe, firstIntegrationPath, flattenSingleFileStories, resetConversionProbe, stampSingleFileStableIds, FolderMergeCache, FOLDER_VIEW_STATE_ID, SEQ_FILE_SLOT_COUNT, SEQ_STORY_STRIDE, type AggregatedDocInput } from './mergeAggregateRoot';
 import { convertMdastToNoteHierarchy } from './convertMdastToNoteHierarchy';
 import { findNoteBySeq, flattenAllNotes } from './noteops';
 import type { MdastNode, NoteProps } from '../types/NoteProps';
@@ -173,6 +173,26 @@ describe('mergeAggregateRoot', () => {
         const docB = simpleFile('id-b', 'b/todo.md', 'B', ['B1']);
         mergeAggregateRoot({ 'id-a': docA, 'id-b': docB }, '/repo/');
         expect(mock_debug_log).toHaveBeenCalledWith('built %d stories in groups %s', 3, 'a=2,b=1');
+    });
+
+    it('describes a board that built a group with no project, naming the docs with no relative path', () => {
+        const docA = simpleFile('id-a', 'a/todo.md', 'A', ['A1']);
+        const docB = { ...simpleFile('id-b', 'b/todo.md', 'B', ['B1']), relative_path: undefined, path: '/repo/b/todo.md' };
+        const docs = { 'id-a': docA, 'id-b': docB };
+        const { root } = mergeAggregateRoot(docs, '/repo/');
+        expect(describeBoardWithoutProject(root.child_notes!, docs)).toBe('built 2 stories in groups (none)=1,a=1; docs with no relative_path: /repo/b/todo.md');
+    });
+
+    it('describes nothing for a root-level file with a relative path and no project', () => {
+        const docs = { 'id-a': simpleFile('id-a', 'a/todo.md', 'A', ['A1']), 'id-r': simpleFile('id-r', 'todo.md', 'R', ['R1']) };
+        const { root } = mergeAggregateRoot(docs, '/repo/');
+        expect(describeBoardWithoutProject(root.child_notes!, docs)).toBeUndefined();
+    });
+
+    it('describes nothing when every story belongs to a project', () => {
+        const docs = { 'id-a': simpleFile('id-a', 'a/todo.md', 'A', ['A1']) };
+        const { root } = mergeAggregateRoot(docs, '/repo/');
+        expect(describeBoardWithoutProject(root.child_notes!, docs)).toBeUndefined();
     });
 
     it('equal-length files: clean round-robin across three projects in stable file order', () => {

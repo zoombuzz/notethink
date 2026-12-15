@@ -69,4 +69,23 @@ describe('FolderTreeComposer', () => {
         expect(posted[1]).toMatchObject({ doc_hashes: { [doc_a.path]: 'hash-a2' } });
         expect(posted[2]).toMatchObject({ doc_hashes: { [doc_b.path]: 'hash-b1' } });
     });
+
+    it('posts a board that built a group with no project to the host log once, naming the docs with no relative path', () => {
+        const posted: unknown[] = [];
+        const postMessage = (message: unknown): void => { posted.push(message); };
+        const doc = withParsedContent({ ...textOnlyDoc(), relative_path: undefined });
+        const { rerender } = render(<FolderTreeComposer docs={{ 'doc-1': doc }} integration_path={INTEGRATION_PATH} props={buildProps({ postMessage })} />);
+        rerender(<FolderTreeComposer docs={{ 'doc-1': doc }} integration_path={INTEGRATION_PATH} props={buildProps({ postMessage })} />);
+        expect(posted).toEqual([{
+            type: 'webviewLog',
+            source: 'FolderTreeComposer',
+            message: `built 1 stories in groups (none)=1; docs with no relative_path: ${doc.path}`,
+        }]);
+    });
+
+    it('posts nothing when every story belongs to a project', () => {
+        const posted: unknown[] = [];
+        render(<FolderTreeComposer docs={{ 'doc-1': withParsedContent(textOnlyDoc()) }} integration_path={INTEGRATION_PATH} props={buildProps({ postMessage: (message: unknown) => { posted.push(message); } })} />);
+        expect(posted).toEqual([]);
+    });
 });

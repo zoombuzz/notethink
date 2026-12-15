@@ -7,7 +7,7 @@ import { type TextChange, docHashesOf, firstInvalidChange, logEditTextChanges, o
 import { chooseTargetColumn, type TargetColumnGroup } from '../lib/chooseTargetColumn';
 import { debug, writeToLog, writeToLogAtLevel, writeToErrorLog } from '../lib/errorops';
 import { globMatches } from '../lib/globMatch';
-import { isPathWithin, isWithinWorkspace, isWorkspaceResource } from '../lib/pathops';
+import { isPathWithin, isWithinWorkspace, isWorkspaceResource, relativePathUnderRoots } from '../lib/pathops';
 import {
     applyBagDelta,
     buildSettingsCascadePayload,
@@ -217,7 +217,7 @@ export class PanelSession {
 	 */
 	private async buildDocFromUriAndText(uri: vscode.Uri, text: string, created_by: string, skip_parse: boolean): Promise<Doc> {
 		const mdast = skip_parse ? undefined : await this.parse_pool.parse(uri.path, text);
-		const relative = vscode.workspace.asRelativePath(uri, false);
+		const relative = this.workspaceRelativePath(uri);
 		// mtime drives the webview's relevance order; a missing stat is tolerated so the Doc still ships
 		let mtime: number | undefined;
 		try {
@@ -228,7 +228,7 @@ export class PanelSession {
 		}
 		return {
 			path: uri.path,
-			relative_path: !relative.startsWith('/') ? relative : undefined,
+			relative_path: relative,
 			id: await generateIdentifier(uri.path),
 			content: mdast,
 			text,
@@ -237,6 +237,33 @@ export class PanelSession {
 			updatedAt: new Date().toISOString(),
 			createdBy: created_by,
 		};
+	}
+
+	/**
+	 * The workspace-relative path of a doc, or undefined when it is not in the workspace. When
+	 * `asRelativePath` hands back an absolute path anyway, the path is derived from the workspace folder
+	 * containing the doc, and that fallback logs a warning naming the URI and the folder so the route that
+	 * produced it identifies itself. A doc under no folder, or with another scheme than its folder, gets none.
+	 */
+	private workspaceRelativePath(uri: vscode.Uri): string | undefined {
+		const relative = vscode.workspace.asRelativePath(uri, false);
+		if (!relative.startsWith('/')) { return relative; }
+		const folders = vscode.workspace.workspaceFolders ?? [];
+		const same_scheme_folders = folders.filter(folder => folder.uri.scheme === uri.scheme);
+		const derived = relativePathUnderRoots(uri.path, same_scheme_folders.map(folder => folder.uri.path));
+		if (derived === undefined) { return undefined; }
+		const folder = same_scheme_folders.find(candidate => isPathWithin(uri.path, [candidate.uri.path]));
+		writeToLogAtLevel('warn', 'workspaceRelativePath', `asRelativePath returned an absolute path for ${uri.path}, derived ${derived} from the workspace folder`, {
+			uri: { scheme: uri.scheme, authority: uri.authority, path: uri.path },
+			folder: { scheme: folder?.uri.scheme, authority: folder?.uri.authority, path: folder?.uri.path },
+		});
+		return derived;
+	}
+
+	// a folder doc already held with a relative path keeps it when a newer build has none, so its project stays grouped
+	private withKnownRelativePath(doc: Doc): Doc {
+		const known = this.integration_docs[doc.id]?.relative_path;
+		return doc.relative_path || !known ? doc : { ...doc, relative_path: known };
 	}
 
 	private async buildDoc(document: vscode.TextDocument, skip_parse: boolean): Promise<Doc> {
@@ -309,7 +336,7 @@ export class PanelSession {
 	 * file.
 	 */
 	private sendDoc(doc: Doc): void {
-		const timestamped = { ...doc, updateSentAt: new Date().toISOString() };
+		const timestamped = { ...this.withKnownRelativePath(doc), updateSentAt: new Date().toISOString() };
 		debug('sendDoc %s', doc.path);
 		if (this.integration_path && (!this.isWithinIntegrationPath(doc.path) || !this.isAdmittedByIntegrationFilters(doc.path))) {
 			debug('sendDoc: skipping out-of-integration doc %s', doc.path);
@@ -584,6 +611,9 @@ export class PanelSession {
 				case 'audioChunk': return this.audio_registration?.handleChunk(e);
 				case 'audioCaptureStatus': return this.audio_registration?.handleStatus(e);
 				case 'audioFrameCheck': return this.audio_registration?.handleFrameCheck(e);
+				case 'webviewLog':
+					writeToLogAtLevel('warn', String(e.source), String(e.message));
+					return;
 				case 'renderError': {
 					// rebuilds an Error from the payload so the client-error report keeps its stack
 					const render_error = new Error(e.message as string);
@@ -1374,7 +1404,7 @@ export class PanelSession {
 			if (isSuperseded() || !this.isWithinIntegrationPath(uri.path)) {
 				return;
 			}
-			this.integration_docs[doc.id] = { ...doc, updateSentAt: new Date().toISOString() };
+			this.integration_docs[doc.id] = { ...this.withKnownRelativePath(doc), updateSentAt: new Date().toISOString() };
 			if (opts.batched) {
 				this.queueDiscoveryDoc(doc.id);
 				return;

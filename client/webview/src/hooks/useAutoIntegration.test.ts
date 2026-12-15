@@ -222,6 +222,34 @@ describe('useAutoIntegration reactive follow', () => {
         expect(h.post_message).toHaveBeenCalledWith({ type: 'setIntegration', mode: 'folder', path: '/repo/folderB' });
     });
 
+    it('text-only edit: a folder doc awaiting its parse keeps the board, and the parse arriving changes nothing', () => {
+        const h = reactiveHarness(mobile());
+        h.view_states_ref.current = folderState('/repo/portfolio');
+        h.post_message.mockClear();
+        h.set_view_managed_state.mockClear();
+        // the folder wire sends an edited doc as text only; its content joins once the parse worker answers
+        const text_only = parsedDoc('# Mobile [](?nt_integration_mode=folder)', { id: 'mobile', path: '/repo/portfolio/mobile-app.md', relative_path: 'portfolio/mobile-app.md', hash_sha256: 'h-mobile-4', content: undefined });
+        h.rerender(h.makeProps('/repo/portfolio/mobile-app.md', { mobile: text_only }));
+        expect(h.post_message).not.toHaveBeenCalled();
+        expect(h.set_view_managed_state).not.toHaveBeenCalled();
+        const parsed = parsedDoc('# Mobile [](?nt_integration_mode=folder)', { id: 'mobile', path: '/repo/portfolio/mobile-app.md', relative_path: 'portfolio/mobile-app.md', hash_sha256: 'h-mobile-4' });
+        h.rerender(h.makeProps('/repo/portfolio/mobile-app.md', { mobile: parsed }));
+        expect(h.post_message).not.toHaveBeenCalled();
+        expect(h.set_view_managed_state).not.toHaveBeenCalled();
+    });
+
+    it('text-only edit: removing the declaration still exits once the parse shows it', () => {
+        const h = reactiveHarness(mobile());
+        h.view_states_ref.current = folderState('/repo/portfolio');
+        h.post_message.mockClear();
+        const text_only = parsedDoc('# Mobile', { id: 'mobile', path: '/repo/portfolio/mobile-app.md', relative_path: 'portfolio/mobile-app.md', hash_sha256: 'h-mobile-5', content: undefined });
+        h.rerender(h.makeProps('/repo/portfolio/mobile-app.md', { mobile: text_only }));
+        expect(h.post_message).not.toHaveBeenCalled();
+        const parsed = parsedDoc('# Mobile', { id: 'mobile', path: '/repo/portfolio/mobile-app.md', relative_path: 'portfolio/mobile-app.md', hash_sha256: 'h-mobile-5' });
+        h.rerender(h.makeProps('/repo/portfolio/mobile-app.md', { mobile: parsed }));
+        expect(h.post_message).toHaveBeenCalledWith({ type: 'setIntegration', mode: 'current_file', path: undefined });
+    });
+
     it('preserve (D2): a same-file re-derive does not yank back a breadcrumb descent', () => {
         const h = reactiveHarness(mobile());
         // user breadcrumb-navigates deeper within the SAME file

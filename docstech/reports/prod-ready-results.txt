@@ -1,19 +1,20 @@
 # Prod-ready Results
-# Version: 0.4.72
-# Date: 2026-12-15T13:35:00Z
-# Tree: staging working tree over release 0.4.71, 13 changed paths
-# Stories: make-the-build-target-line-easy-to-drag doing -> code-review
-# Ship verdict: Ready to ship: /push-prod will move "Make the build target line easy to drag" to done.md
+# Version: 0.4.73
+# Date: 2026-12-15T15:30:00Z
+# Tree: staging working tree over release 0.4.72, 6 changed paths plus the three reports
+# Stories: keep-board-cards-through-edits-and-accept-later-ticks doing -> code-review
+# Ship verdict: Ready to ship: /push-prod will move "Keep board cards through edits and accept later ticks" to done.md
 # ---
-Lint | pass | clean | fresh
-Dependency audit | not run | no change to dependencies | skipped (diff touches no dependency)
+Build | pass | bundles rebuilt by the Playwright run | reused (green at 2026-12-15T15:20:31Z)
+Lint | pass | clean | reused (green at 2026-12-15T15:18:06Z, tree unchanged)
+Dependency audit | pass | no known vulnerabilities | fresh
 CODING_STANDARDS | pass | mechanical greps and inline pass clean | fresh
 Exposure | pass | public scan clean | fresh
-Jest | pass | 4507 passed, 0 failed | fresh
-Playwright | pass | 568 passed | fresh
+Jest | pass | 4510 passed, 0 failed | reused (green at 2026-12-15T15:18:24Z, tree unchanged)
+Playwright | pass | 568 passed | reused (green at 2026-12-15T15:20:31Z, app tree unchanged)
 Story-state advance | doing -> code-review | move rehearsed, exit 0 | fresh
-Version bump | 0.4.72 | | fresh
+Version bump | 0.4.73 | | already bumped
 # --- Fixed during review ---
-Logging: describeBoardWithoutProject now reports only when a doc lacks its relative path, so a root-level board file cannot spam the host log; Jest case added.
+none
 # --- Open ---
 none

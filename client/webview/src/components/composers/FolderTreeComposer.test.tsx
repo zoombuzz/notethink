@@ -70,6 +70,19 @@ describe('FolderTreeComposer', () => {
         expect(posted[2]).toMatchObject({ doc_hashes: { [doc_b.path]: 'hash-b1' } });
     });
 
+    it('a handler a memoized card kept from an earlier render still names the file\'s current hash', () => {
+        const posted: unknown[] = [];
+        const postMessage = (message: unknown): void => { posted.push(message); };
+        const doc = withParsedContent({ ...textOnlyDoc(), hash_sha256: 'hash-1' });
+        const edit = { type: 'editText', docPath: doc.path, changes: [{ from: 0, to: 0, insert: 'x' }] };
+        const { rerender } = render(<FolderTreeComposer docs={{ 'doc-1': doc }} integration_path={INTEGRATION_PATH} props={buildProps({ postMessage })} />);
+        // a card the view's memo kept mounted holds the handlers of this first render
+        const first_render_handlers = captured_props[captured_props.length - 1].handlers!;
+        rerender(<FolderTreeComposer docs={{ 'doc-1': { ...doc, hash_sha256: 'hash-2' } }} integration_path={INTEGRATION_PATH} props={buildProps({ postMessage })} />);
+        first_render_handlers.postMessage!(edit);
+        expect(posted[0]).toMatchObject({ doc_hashes: { [doc.path]: 'hash-2' } });
+    });
+
     it('posts a board that built a group with no project to the host log once, naming the docs with no relative path', () => {
         const posted: unknown[] = [];
         const postMessage = (message: unknown): void => { posted.push(message); };

@@ -60,10 +60,17 @@ export function useAutoIntegration(deps: UseAutoIntegrationDeps): FileIntegratio
         () => pickOpenedDoc(docs, active_editor_doc_path, active_doc),
         [docs, active_editor_doc_path, active_doc],
     );
-    const file_declared_integration = useMemo(
-        () => (opened_doc ? resolveFileIntegrationDeclaration(opened_doc, workspace_root) : undefined),
-        [opened_doc?.id, opened_doc?.hash_sha256, workspace_root],
-    );
+    // a folder doc arrives text-only and gains `content` when the parse worker answers; its H1 cannot be read before that
+    const opened_awaiting_parse = opened_doc !== undefined && opened_doc.content === undefined && opened_doc.text !== undefined;
+    const last_resolved_ref = useRef<{ doc_id: string; decl: FileIntegrationDeclaration } | undefined>(undefined);
+    const file_declared_integration = useMemo(() => {
+        if (!opened_doc) { return undefined; }
+        // holds the same doc's last reading, never another doc's, so a parse still pending cannot read as "declares current_file"
+        if (opened_awaiting_parse) { return last_resolved_ref.current?.doc_id === opened_doc.id ? last_resolved_ref.current.decl : undefined; }
+        const decl = resolveFileIntegrationDeclaration(opened_doc, workspace_root);
+        last_resolved_ref.current = { doc_id: opened_doc.id, decl };
+        return decl;
+    }, [opened_doc?.id, opened_doc?.hash_sha256, opened_awaiting_parse, workspace_root]);
     // last opened-doc id + target, unset until the first reconcile so mount doesn't re-snap a pre-existing path
     const last_opened_id_ref = useRef<string | undefined>(undefined);
     const last_decl_target_ref = useRef<string | undefined>(undefined);

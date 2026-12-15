@@ -29,6 +29,9 @@ export default function FolderTreeComposer({ docs, integration_path, props }: { 
     // this view's merge memory: an update re-parses only the changed doc; one instance, created on first render
     const merge_cache = useRef<FolderMergeCache | undefined>(undefined);
     if (!merge_cache.current) { merge_cache.current = new FolderMergeCache(); }
+    // read at call time: a card the view keeps mounted holds an earlier render's handlers, which would name a stale hash
+    const docs_ref = useRef(docs);
+    docs_ref.current = docs;
     // merge key joins each doc's hash with whether content has arrived, since hash alone can lag content
     const merge_key = useMemo(() => {
         return Object.entries(docs)
@@ -152,7 +155,7 @@ export default function FolderTreeComposer({ docs, integration_path, props }: { 
             reportAudioIndicatorPresence: props.reportAudioIndicatorPresence,
             postMessage: props.postMessage ? (message: unknown) => {
                 // click handlers attach docPath from note.origin; without it, the extension drops what it can't route
-                props.postMessage!(withDocHashes(message, (doc_path) => Object.values(docs).find(d => d.path === doc_path)?.hash_sha256));
+                props.postMessage!(withDocHashes(message, (doc_path) => Object.values(docs_ref.current).find(d => d.path === doc_path)?.hash_sha256));
             } : undefined,
         },
     };

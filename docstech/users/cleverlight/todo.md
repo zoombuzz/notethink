@@ -1,6 +1,25 @@
 # Todo [](?nt_view=kanban)
 
 
+### Keep board cards through edits and accept later ticks [](?status=code-review)
+
+Two faults on a folder board. Cards vanish on each edit of a board file: a folder-mode edit arrives text-only, `resolveFileIntegrationDeclaration` (`client/webview/src/lib/docops.ts`) falls back to `current_file` while `doc.content` is absent, and `useAutoIntegration` then posts `setIntegration current_file`, so the view flips between folder and current_file mode; it came in with release 0.4.5 (0.4.5). Later ticks on a board are refused as stale: `FolderTreeComposer`'s `postMessage` names the hash of the render whose handlers a kept-mounted card holds; it came in with release 0.4.49 (0.4.49).
+
+#### Tasks
+
++ [X] hold the last integration declaration in `useAutoIntegration` while the opened doc awaits its parse, with Jest cases that fail before the fix and pass after
+  + `useAutoIntegration.ts` holds the same doc's last reading while its parse is pending; `useAutoIntegration.test.ts` 'text-only edit' cases (2) fail on HEAD source, pass with the fix
++ [X] read docs through a ref in `FolderTreeComposer`'s `postMessage`, so a kept handler names the file's current hash, with a Jest case that fails before the fix and passes after
+  + `FolderTreeComposer.tsx` reads `docs_ref`; `FolderTreeComposer.test.tsx` 'a handler a memoized card kept from an earlier render' fails on HEAD source, passes with the fix
++ [X] bump the patch version
+  + 0.4.72 to 0.4.73 in the root `package.json`
+
+#### Background
+
++ source: 20261215T151528Z-ff7405
++ the fix was prepared and traced outside this repo as a four-file patch (`useAutoIntegration.ts` and its test, `FolderTreeComposer.tsx` and its test) against an earlier commit; its `FolderTreeComposer.test.tsx` hunk needs fitting to the current test file
+
+
 ### Upgrade NPM packages for notethink (wave 1 minor/patch 2026-12-04) [](?status=code-review&received_from=skill:fleet-check-updates)
 
 Package(s): . (repo root package).

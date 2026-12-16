@@ -1,6 +1,25 @@
 # Todo [](?nt_view=kanban)
 
 
+### Move the board folder to cleverlight [](?status=code-review&received_from=session:coord-fleet-shared)
+
+A personal name reached readers of the public notethink repo through the old board folder under docstech/users/ and through two sample git identities in tests. The board now lives in docstech/users/cleverlight/ and the tree holds no personal name in a path or sample identity.
+
+#### Tasks
+
++ [X] Move the old personal board folder under docstech/users/ to docstech/users/cleverlight/ with git mv, and fix every reference to it (AGENTS.md, CODING_STANDARDS.md, report links, test fixtures) until a grep for the old folder name over the tree finds none
+  + `git mv` done; 21 path references in 10 test and source files now name cleverlight, 3 historical paths in done.md updated, final grep over the tree finds none
++ [X] Replace the sample identities at client/extension/src/lib/agentgitreflogops.test.ts:3 and client/extension/src/vscode/agentgitops.test.ts:134 with Sample Author <author@example.com>
+  + both lines now read `Sample Author <author@example.com>`; no assertion depended on the old name or email
+
+#### Background
+
++ lightenna-iac d44200a17 (on origin staging and main) makes every skill script and doc accept either folder, so the rename breaks no gate
++ part of fleet-shared's story Keep the operator's name out of the public repos
++ source: 20261215T175827Z-2ae732
++ sender task id: relay-notethink-rename-cleverlight-20261215
+
+
 ### Keep board cards through edits and accept later ticks [](?status=code-review)
 
 Two faults on a folder board. Cards vanish on each edit of a board file: a folder-mode edit arrives text-only, `resolveFileIntegrationDeclaration` (`client/webview/src/lib/docops.ts`) falls back to `current_file` while `doc.content` is absent, and `useAutoIntegration` then posts `setIntegration current_file`, so the view flips between folder and current_file mode; it came in with release 0.4.5 (0.4.5). Later ticks on a board are refused as stale: `FolderTreeComposer`'s `postMessage` names the hash of the render whose handlers a kept-mounted card holds; it came in with release 0.4.49 (0.4.49).

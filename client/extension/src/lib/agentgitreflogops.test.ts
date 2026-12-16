@@ -1,6 +1,6 @@
 import { parseGitReflog } from './agentgitreflogops';
 
-const IDENTITY = 'cleverlight <author@example.com>';
+const IDENTITY = 'Sample Author <author@example.com>';
 
 function reflogLine(old_sha: string, new_sha: string, epoch_seconds: number, message: string): string {
     return `${old_sha} ${new_sha} ${IDENTITY} ${epoch_seconds} +0000\t${message}`;

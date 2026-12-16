@@ -131,7 +131,7 @@ describe('readRepositoryTree', () => {
     });
 
     it('parses the reflog into committed entries and returns the raw reflog alongside the tree', async () => {
-        const line = `${'0'.repeat(40)} ${'b'.repeat(40)} cleverlight <author@example.com> 1758556800 +0000\tcommit: wire the analyser\n`;
+        const line = `${'0'.repeat(40)} ${'b'.repeat(40)} Sample Author <author@example.com> 1758556800 +0000\tcommit: wire the analyser\n`;
         (vscode.workspace.fs.readFile as jest.Mock).mockResolvedValueOnce(new TextEncoder().encode(line));
         const { tree, reflog } = await readRepositoryTree(makeRepository(), Date.now());
         expect(tree.committed).toEqual([{ sha: 'b'.repeat(40), subject: 'wire the analyser' }]);

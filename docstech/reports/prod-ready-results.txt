@@ -1,19 +1,21 @@
 # Prod-ready Results
-# Version: 0.4.73
-# Date: 2026-12-15T15:30:00Z
-# Tree: staging working tree over release 0.4.72, 6 changed paths plus the three reports
-# Stories: keep-board-cards-through-edits-and-accept-later-ticks doing -> code-review
-# Ship verdict: Ready to ship: /push-prod will move "Keep board cards through edits and accept later ticks" to done.md
+# Version: 0.4.74
+# Date: 2026-12-15
+# Tree: HEAD release 0.4.73 plus the batch working tree (15 changed paths, the board rename and two reports)
+# Stories: move-the-board-folder-to-cleverlight: doing -> code-review
+# Ship verdict: Ready to ship: /push-prod will move "Move the board folder to cleverlight" to done.md
 # ---
-Build | pass | bundles rebuilt by the Playwright run | reused (green at 2026-12-15T15:20:31Z)
-Lint | pass | clean | reused (green at 2026-12-15T15:18:06Z, tree unchanged)
-Dependency audit | pass | no known vulnerabilities | fresh
-CODING_STANDARDS | pass | mechanical greps and inline pass clean | fresh
-Exposure | pass | public scan clean | fresh
-Jest | pass | 4510 passed, 0 failed | reused (green at 2026-12-15T15:18:24Z, tree unchanged)
-Playwright | pass | 568 passed | reused (green at 2026-12-15T15:20:31Z, app tree unchanged)
-Story-state advance | doing -> code-review | move rehearsed, exit 0 | fresh
-Version bump | 0.4.73 | | already bumped
+Build | ok (run by test-playwright) | exit 0 | fresh
+Lint | ok | green stamp | reused (green at 2026-12-15T18:00:46Z)
+Project guards | skipped (covered by lint and Jest) | - | skipped
+Dependency audit | ok | no known vulnerabilities | fresh
+CODING_STANDARDS | ok | mechanical checks and inline pass clean | fresh
+Exposure | ok (public repo) | scan clean, diff read | fresh
+Jest | ok | 4510 passed, 0 failed (199 files) | reused (green at 2026-12-15T18:01:05Z)
+Playwright | ok | 568 passed | fresh
+Todo/Done | ok | board-format-check 0 findings | fresh
+Story-state advance | ok | doing -> code-review, move rehearsed | fresh
+Version bump | ok | 0.4.74 | fresh
 # --- Fixed during review ---
 none
 # --- Open ---

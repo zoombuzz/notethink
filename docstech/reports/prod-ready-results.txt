@@ -1,22 +1,25 @@
 # Prod-ready Results
-# Version: 0.4.75
-# Date: 2026-12-18
-# Tree: HEAD 8ba12e6 plus the batch working tree (pathops.ts, PanelSession.ts, two test files, package.json, the board and three reports)
-# Stories: show-an-untitled-file-inside-the-workspace-folder-on-the-board: doing -> code-review
-# Ship verdict: Ready to ship: /push-prod will move "Show an untitled file inside the workspace folder on the board" to done.md
+# Version: 0.4.76
+# Date: 2026-12-18T11:27:00Z
+# Tree: acf32e3 plus client/extension/src/{extension,lib/pathops}.ts and their tests, package.json, docstech/users/cleverlight/{todo,done}.md
+# Stories: a-restored-panel-reopens-in-a-remote-window doing -> code-review
+# Ship verdict: Ready to ship: /push-prod will move "A restored panel reopens in a remote window" to done.md
 # ---
-Build | ok (run by test-playwright) | exit 0 | fresh
-Lint | ok | green stamp | reused (green at 2026-12-18T10:24:47Z)
-Project guards | skipped (covered by lint and Jest) | - | skipped
-Dependency audit | ok | no known vulnerabilities | fresh
+Overseer inbox | skipped | no overseer review (inbox ABSENT) | skipped
+Story reconciliation | ok | all six tasks already ticked | n/a
+Build | ok | pnpm run build exit 0 | fresh
+Lint | ok | clean | reused (green at 2026-12-18T11:22:14Z)
+Project guards | skipped | none for this project | skipped
+Dependency audit | skipped | not run: no dependency change | skipped
 CODING_STANDARDS | ok | mechanical checks and inline pass clean | fresh
-Exposure | ok (public repo) | scan clean, diff read | fresh
-Jest | ok | 4515 passed, 0 failed (199 files) | reused (green at 2026-12-18T10:25:04Z)
-Playwright | ok | 568 passed (567 plus 1 flaky that passed on retry) | fresh
-Todo/Done | ok | board-format-check 0 findings | fresh
-Story-state advance | ok | doing -> code-review, move rehearsed | fresh
-Version bump | ok | 0.4.75 | fresh
+Exposure | ok | public: scan clean, reading clean | fresh
+Fleet fix check | ok | no hit | fresh
+Jest | ok | 4523/4523 passed (199 suites) | reused (green at 2026-12-18T11:22:31Z)
+Playwright | ok | 568/568 passed | reused (green at 2026-12-18T11:21:49Z)
+Todo/Done | ok | board-format-check 0 findings; move rehearsal exit 0 | fresh
+Story-state advance | ok | doing -> code-review | fresh
+Version bump | ok | 0.4.76 | n/a
 # --- Fixed during review ---
 none
 # --- Open ---
-Playwright flakes under host load: a first full run failed two real-host specs on a focus assertion (both passed alone), and a second full run passed with one kanban-column-width flake that passed on retry.
+none

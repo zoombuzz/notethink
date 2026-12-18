@@ -1,23 +1,27 @@
 # Todo [](?nt_view=kanban)
 
 
-### Show an untitled file inside the workspace folder on the board [](?status=code-review&received_from=session:coord-notegit)
+### A restored panel reopens in a remote window [](?status=code-review&received_from=session:ask-e05661cd)
 
-Since 0.4.70 and 0.4.71 the restore and panel sessions match only the workspace copy of a file, so an `untitled:` buffer anchored inside the workspace folder never reaches the board. An embedder whose File > New File opens exactly such a buffer (NoteGit does) finds the new file missing from the board's count. When this is done, an `untitled:` editor whose path lies under a workspace folder counts as a workspace copy, and the `git:` HEAD document is still excluded.
+In a Remote-SSH window the NoteThink panel did not come back on reload. The serializer saves only a bare path, waits 3s for a matching open editor, then fell back to `vscode.Uri.file(path)`, which in a remote window names the local disk, so `openTextDocument` failed and the panel was disposed. When this is done, the saved path is rebuilt on the workspace folder's own scheme and authority, and a panel whose file no longer opens still restores in folder mode.
 
 #### Tasks
 
-+ [X] Let `isWorkspaceResource` (`client/extension/src/lib/pathops.ts`) accept `untitled` as well as the workspace folder's scheme, when the authority matches and the path lies under a workspace folder
-+ [X] Give `PanelSession.isWorkspaceCopy` (`client/extension/src/vscode/PanelSession.ts`) the same folder check, so `onDidChangeActiveTextEditor`, `onDidChangeTextDocument`, the active-editor lookups and `onSelectionChange` take the in-folder untitled buffer
-+ [X] Keep the `git:` exclusion that 0.4.70 introduced, with its test
-+ [X] Add Jest cases for an in-folder `untitled:` URI, an out-of-folder `untitled:` URI and a `git:` URI in `pathops.test.ts` and the `PanelSession` / `notethinkEditor` tests
++ [X] Add `workspaceUriForPath` to `client/extension/src/lib/pathops.ts`, rebuilding the path on the scheme and authority of the workspace folder containing it (else the first folder), with `Uri.file` only when no folder is open
++ [X] Restore the panel docless in folder mode, as Open Viewer does, when the saved file no longer opens and a folder is open; a `myWebviewPanel` failure is still logged and disposes
++ [X] Cover `workspaceUriForPath` and the serializer fallback with Jest cases in `pathops.test.ts` and `extension.test.ts`
++ [X] Use a neutral, made-up remote host name in the new test URIs
++ [X] Bump the patch version
++ [X] Run the Playwright suite over the change
+
+#### Review
+
++ manual: in a real Remote-SSH window, open the NoteThink panel on a file, reload the window and check the panel comes back on that file
 
 #### Background
 
-+ source: 20261218T102122Z-feceec
-+ measured 2026-12-17: NoteGit's File > New File end-to-end test fails on every run against `8ba12e6`, with the board count unchanged while the explorer and open editors show the new file
-+ measured 2026-12-17: changing only the built `extension.js` so `isWorkspaceResource` also accepts `uri.scheme === 'untitled'` made that test pass
-+ introduced in `d28b2e3..8ba12e6`: `isWorkspaceCopy` in 0.4.71 (`446f295`) and the workspace-copy-only matching in 0.4.70 (`0b26e9b`); 0.4.72's relative-path change is ruled out, since the untitled change alone fixes the test
++ source: 20261218T111632Z-84b541
++ built in a side session before filing: four `workspaceUriForPath` cases and four serializer fallback cases on fake timers; full Jest green (4523) and lint clean at handoff
 
 
 --- build target --- [](?nt_divider=build-target)

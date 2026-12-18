@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { isPathWithin, isWorkspaceResource, relativePathUnderRoots } from './pathops';
+import { isPathWithin, isWorkspaceResource, relativePathUnderRoots, workspaceUriForPath } from './pathops';
 
 describe('pathops', () => {
 	describe('isPathWithin()', () => {
@@ -101,6 +101,30 @@ describe('pathops', () => {
             expect(relativePathUnderRoots('/ws-evil/todo.md', ['/ws'])).toBeUndefined();
             expect(relativePathUnderRoots('/ws', ['/ws'])).toBeUndefined();
             expect(relativePathUnderRoots('/ws/todo.md', [])).toBeUndefined();
+        });
+    });
+
+    describe('workspaceUriForPath', () => {
+        const remote_root = vscode.Uri.parse('vscode-remote://ssh-remote+devbox/ws');
+
+        it('rebuilds the path on a remote folder\'s scheme and authority, never the local file system', () => {
+            const uri = workspaceUriForPath('/ws/calfam/todo.md', [remote_root]);
+            expect(uri).toEqual(expect.objectContaining({ scheme: 'vscode-remote', authority: 'ssh-remote+devbox', path: '/ws/calfam/todo.md' }));
+        });
+
+        it('takes the folder that contains the path in a multi-root workspace', () => {
+            const virtual_root = vscode.Uri.parse('notegit://repo/notes');
+            const uri = workspaceUriForPath('/notes/todo.md', [remote_root, virtual_root]);
+            expect(uri).toEqual(expect.objectContaining({ scheme: 'notegit', authority: 'repo', path: '/notes/todo.md' }));
+        });
+
+        it('falls back to the first folder for a path outside every folder', () => {
+            const uri = workspaceUriForPath('/elsewhere/todo.md', [remote_root]);
+            expect(uri).toEqual(expect.objectContaining({ scheme: 'vscode-remote', path: '/elsewhere/todo.md' }));
+        });
+
+        it('returns undefined when no folder is open', () => {
+            expect(workspaceUriForPath('/ws/todo.md', [])).toBeUndefined();
         });
     });
 });

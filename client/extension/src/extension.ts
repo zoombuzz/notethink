@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { initLogDir, writeToErrorLog, writeToLog } from './lib/errorops';
+import { workspaceUriForPath } from './lib/pathops';
 import { applyBagDelta, CASCADE_KEY_DEFAULTS, editTarget, readBagCell } from './lib/settings';
 import { registerAudioEndpointTokenCommand } from './vscode/audioSettings';
 import { AudioCaptureCoordinator } from './vscode/AudioCaptureCoordinator';
@@ -9,10 +10,13 @@ const PANEL_VIEWTYPE = 'notethink';
 
 /**
  * On reload a panel can deserialize before its source editor finishes restoring; the persisted state
- * carries only a bare path, so a plain file:// reconstruction fails for virtual-FS docs (notegit:, etc.).
+ * carries only a bare path, so a plain file:// reconstruction fails for virtual-FS docs (notegit:, etc.)
+ * and in a remote window, where file:// names the local machine's disk rather than the remote one.
  * Polls briefly for an open/visible/active .md editor matching the path and reuses its full uri instead.
  * With a folder open only a document inside it matches, so another extension's read-only copy of the
- * same path (a `git:` HEAD document) is never restored in the file's place.
+ * same path (a `git:` HEAD document) is never restored in the file's place. When nothing matches in
+ * time, the path is rebuilt on the workspace folder's scheme and authority, and on file:// only when
+ * no folder is open.
  */
 async function waitForRestorableMdUri(preferred_path?: string): Promise<vscode.Uri | undefined> {
 	const in_workspace = (uri: vscode.Uri): boolean => !vscode.workspace.workspaceFolders?.length || vscode.workspace.getWorkspaceFolder(uri) !== undefined;
@@ -26,8 +30,9 @@ async function waitForRestorableMdUri(preferred_path?: string): Promise<vscode.U
 		if (visible) { return visible.document.uri; }
 		await new Promise((resolve) => setTimeout(resolve, 100));
 	}
-	// nothing matched in time; fall back to a file:// uri from the saved path (best effort) rather than restoring nothing
-	return preferred_path ? vscode.Uri.file(preferred_path) : undefined;
+	if (!preferred_path) { return undefined; }
+	// nothing matched in time, so rebuild the saved path on the workspace's own file system
+	return workspaceUriForPath(preferred_path, (vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri)) ?? vscode.Uri.file(preferred_path);
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -53,12 +58,19 @@ export function activate(context: vscode.ExtensionContext): void {
 			const first_doc = saved?.docs ? Object.values(saved.docs)[0] : undefined;
 			const uri = await waitForRestorableMdUri(first_doc?.path);
 			if (!uri) { panel.dispose(); return; }
+			let document: vscode.TextDocument | undefined;
 			try {
-				const document = await vscode.workspace.openTextDocument(uri);
+				document = await vscode.workspace.openTextDocument(uri);
+			} catch (err) {
+				// document may have been deleted or moved since last session
+				writeToErrorLog('deserializeWebviewPanel', `failed to restore doc ${uri.toString()}`, err);
+				// with a folder open the panel still restores, docless in folder mode as Open Viewer would open it
+				if (!vscode.workspace.workspaceFolders?.length) { panel.dispose(); return; }
+			}
+			try {
 				await provider.myWebviewPanel(panel, document);
 			} catch (err) {
-				// document may have been deleted since last session
-				writeToErrorLog('deserializeWebviewPanel', `failed to restore doc ${uri.toString()}`, err);
+				writeToErrorLog('deserializeWebviewPanel', `failed to restore panel on ${uri.toString()}`, err);
 				panel.dispose();
 			}
 		}

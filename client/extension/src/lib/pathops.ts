@@ -67,6 +67,20 @@ export function relativePathUnderRoots(target_path: string, root_paths: string[]
 }
 
 /**
+ * Rebuilds a bare absolute path into a URI on the workspace's own file system: the folder containing the
+ * path lends its scheme and authority, else the first folder does. In a remote window (Remote-SSH, say)
+ * that is `vscode-remote://ssh-remote+host/...`, where `vscode.Uri.file` would name the local machine's
+ * disk. Returns undefined when no folder is open, leaving the caller to choose its own fallback.
+ */
+export function workspaceUriForPath<U extends { path: string; with(change: { path: string }): U }>(
+    target_path: string,
+    folder_uris: U[],
+): U | undefined {
+    const folder = folder_uris.find(candidate => isPathWithin(target_path, [candidate.path])) ?? folder_uris[0];
+    return folder?.with({ path: target_path });
+}
+
+/**
  * Live-workspace wrapper over the pure, testable isPathWithin. Roots use uri.path (POSIX,
  * scheme-agnostic) to match the uri.path targets callers pass; fsPath would be lossy on
  * non-file schemes and OS-separator-bound on Windows.

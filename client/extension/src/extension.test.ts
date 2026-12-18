@@ -198,4 +198,60 @@ describe('panel serializer restore', () => {
 
 		expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(virtual_copy.uri);
 	});
+
+	describe('when no open editor matches the saved path in time', () => {
+		beforeEach(() => {
+			jest.useFakeTimers();
+			(vscode.workspace as unknown as { textDocuments: unknown }).textDocuments = [];
+			(vscode.window as unknown as { visibleTextEditors: unknown }).visibleTextEditors = [];
+			(vscode.window as unknown as WindowMutable).activeTextEditor = undefined;
+		});
+
+		afterEach(() => {
+			jest.useRealTimers();
+		});
+
+		async function restoreAfterWait(saved: unknown): Promise<void> {
+			const restoring = serializer.deserializeWebviewPanel(panel, saved);
+			await jest.advanceTimersByTimeAsync(3500);
+			await restoring;
+		}
+
+		it('rebuilds the saved path on a remote folder\'s file system, never the local disk', async () => {
+			(vscode.workspace as unknown as WorkspaceMutable).workspaceFolders = [{ uri: Uri.parse('vscode-remote://ssh-remote+devbox/workspace'), name: 'workspace', index: 0 }];
+
+			await restoreAfterWait(state);
+
+			expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(expect.objectContaining({ scheme: 'vscode-remote', authority: 'ssh-remote+devbox', path: '/workspace/todo.md' }));
+			expect(provider_spy).toHaveBeenCalledTimes(1);
+			expect(panel.dispose).not.toHaveBeenCalled();
+		});
+
+		it('falls back to the local file system only when no folder is open', async () => {
+			setWorkspaceRoots(undefined);
+
+			await restoreAfterWait(state);
+
+			expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(expect.objectContaining({ scheme: 'file', path: '/workspace/todo.md' }));
+		});
+
+		it('restores the panel docless in folder mode when the saved file no longer opens', async () => {
+			(vscode.workspace.openTextDocument as jest.Mock).mockRejectedValue(new Error('nonexistent file'));
+
+			await restoreAfterWait(state);
+
+			expect(provider_spy).toHaveBeenCalledWith(panel, undefined);
+			expect(panel.dispose).not.toHaveBeenCalled();
+		});
+
+		it('disposes the panel when the saved file no longer opens and no folder is open', async () => {
+			setWorkspaceRoots(undefined);
+			(vscode.workspace.openTextDocument as jest.Mock).mockRejectedValue(new Error('nonexistent file'));
+
+			await restoreAfterWait(state);
+
+			expect(provider_spy).not.toHaveBeenCalled();
+			expect(panel.dispose).toHaveBeenCalledTimes(1);
+		});
+	});
 });

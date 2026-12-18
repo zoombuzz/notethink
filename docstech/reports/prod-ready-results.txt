@@ -1,22 +1,22 @@
 # Prod-ready Results
-# Version: 0.4.74
-# Date: 2026-12-15
-# Tree: HEAD release 0.4.73 plus the batch working tree (15 changed paths, the board rename and two reports)
-# Stories: move-the-board-folder-to-cleverlight: doing -> code-review
-# Ship verdict: Ready to ship: /push-prod will move "Move the board folder to cleverlight" to done.md
+# Version: 0.4.75
+# Date: 2026-12-18
+# Tree: HEAD 8ba12e6 plus the batch working tree (pathops.ts, PanelSession.ts, two test files, package.json, the board and three reports)
+# Stories: show-an-untitled-file-inside-the-workspace-folder-on-the-board: doing -> code-review
+# Ship verdict: Ready to ship: /push-prod will move "Show an untitled file inside the workspace folder on the board" to done.md
 # ---
 Build | ok (run by test-playwright) | exit 0 | fresh
-Lint | ok | green stamp | reused (green at 2026-12-15T18:00:46Z)
+Lint | ok | green stamp | reused (green at 2026-12-18T10:24:47Z)
 Project guards | skipped (covered by lint and Jest) | - | skipped
 Dependency audit | ok | no known vulnerabilities | fresh
 CODING_STANDARDS | ok | mechanical checks and inline pass clean | fresh
 Exposure | ok (public repo) | scan clean, diff read | fresh
-Jest | ok | 4510 passed, 0 failed (199 files) | reused (green at 2026-12-15T18:01:05Z)
-Playwright | ok | 568 passed | fresh
+Jest | ok | 4515 passed, 0 failed (199 files) | reused (green at 2026-12-18T10:25:04Z)
+Playwright | ok | 568 passed (567 plus 1 flaky that passed on retry) | fresh
 Todo/Done | ok | board-format-check 0 findings | fresh
 Story-state advance | ok | doing -> code-review, move rehearsed | fresh
-Version bump | ok | 0.4.74 | fresh
+Version bump | ok | 0.4.75 | fresh
 # --- Fixed during review ---
 none
 # --- Open ---
-none
+Playwright flakes under host load: a first full run failed two real-host specs on a focus assertion (both passed alone), and a second full run passed with one kanban-column-width flake that passed on retry.

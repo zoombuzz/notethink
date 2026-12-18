@@ -81,7 +81,16 @@ export function isWithinWorkspace(target_path: string, options?: IsPathWithinOpt
  * workspace's base URI. Another extension's read-only copy of the same path (the git extension's `git:`
  * HEAD document behind the quick diff, say) shares the path but not the scheme, so a match on path
  * alone would let it stand in for the file, with no workspace-relative path and the wrong text.
+ * An `untitled:` buffer anchored inside a workspace folder (File > New File in an embedder) also counts,
+ * when `root_paths` names the workspace folders and its path lies under one; outside every folder it
+ * does not.
  */
-export function isWorkspaceResource(uri: Pick<vscode.Uri, 'scheme' | 'authority'>, base_uri: Pick<vscode.Uri, 'scheme' | 'authority'>): boolean {
-    return uri.scheme === base_uri.scheme && uri.authority === base_uri.authority;
+export function isWorkspaceResource(
+    uri: Pick<vscode.Uri, 'scheme' | 'authority'> & { path?: string },
+    base_uri: Pick<vscode.Uri, 'scheme' | 'authority'>,
+    root_paths?: string[],
+): boolean {
+    if (uri.authority !== base_uri.authority) { return false; }
+    if (uri.scheme === base_uri.scheme) { return true; }
+    return uri.scheme === 'untitled' && !!uri.path && isPathWithin(uri.path, root_paths ?? []);
 }

@@ -70,6 +70,22 @@ describe('pathops', () => {
 			expect(isWorkspaceResource(head_copy, remote_base)).toBe(false);
 		});
 
+		it('takes an untitled buffer whose path lies under a workspace folder', () => {
+			const untitled = vscode.Uri.parse('untitled:///ws/oma/new.md');
+			expect(isWorkspaceResource(untitled, vscode.Uri.file('/ws'), ['/ws'])).toBe(true);
+		});
+
+		it('refuses an untitled buffer outside every workspace folder, or with no folders given', () => {
+			const outside = vscode.Uri.parse('untitled:///elsewhere/new.md');
+			expect(isWorkspaceResource(outside, vscode.Uri.file('/ws'), ['/ws'])).toBe(false);
+			expect(isWorkspaceResource(vscode.Uri.parse('untitled:///ws/new.md'), vscode.Uri.file('/ws'))).toBe(false);
+		});
+
+		it('still refuses the git HEAD copy when workspace folders are given', () => {
+			const head_copy = vscode.Uri.parse('git:///ws/oma/todo.md');
+			expect(isWorkspaceResource(head_copy, vscode.Uri.file('/ws'), ['/ws'])).toBe(false);
+		});
+
 		it('refuses the same path on another remote', () => {
 			expect(isWorkspaceResource(vscode.Uri.parse('vscode-remote://ssh-remote+other/ws/oma/todo.md'), remote_base)).toBe(false);
 		});

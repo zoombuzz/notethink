@@ -2127,6 +2127,32 @@ describe('NotethinkEditorProvider', () => {
 			expect(panelHelper.postedMessages.length).toBe(0);
 		});
 
+		it('switches to an untitled markdown buffer anchored inside the workspace folder', async () => {
+			setWorkspaceRoots(['/workspace']);
+			const untitled_doc = { ...mockTextDocument('# Fresh', '/workspace/fresh.md'), uri: Uri.parse('untitled:///workspace/fresh.md') };
+			(vscode.window as unknown as WindowMutable).visibleTextEditors = [mockTextEditor(untitled_doc)];
+			panelHelper.postedMessages.length = 0;
+
+			await onActiveEditorCallback(mockTextEditor(untitled_doc));
+
+			const update = findUpdate(panelHelper.postedMessages);
+			expect(update).toBeDefined();
+			const doc_entries = Object.values(update.partial.docs) as UpdateDocEntry[];
+			expect(doc_entries[0].path).toBe('/workspace/fresh.md');
+			setWorkspaceRoots(undefined);
+		});
+
+		it('ignores an untitled markdown buffer outside every workspace folder', async () => {
+			setWorkspaceRoots(['/workspace']);
+			const untitled_doc = { ...mockTextDocument('# Stray', '/elsewhere/stray.md'), uri: Uri.parse('untitled:///elsewhere/stray.md') };
+			panelHelper.postedMessages.length = 0;
+
+			await onActiveEditorCallback(mockTextEditor(untitled_doc));
+
+			expect(panelHelper.postedMessages.length).toBe(0);
+			setWorkspaceRoots(undefined);
+		});
+
 		it('ignores non-.md editors', async () => {
 			const jsonDoc = mockTextDocument('{}', '/workspace/test.json');
 			const jsonEditor = mockTextEditor(jsonDoc);

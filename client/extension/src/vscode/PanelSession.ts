@@ -176,7 +176,7 @@ export class PanelSession {
 
 	// whether a document is the workspace's own copy of its path, never another scheme's copy of it
 	private isWorkspaceCopy(uri: vscode.Uri): boolean {
-		return isWorkspaceResource(uri, this.base_uri);
+		return isWorkspaceResource(uri, this.base_uri, (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.path));
 	}
 
 	// whether a document is the workspace's own copy of the file at doc_path
